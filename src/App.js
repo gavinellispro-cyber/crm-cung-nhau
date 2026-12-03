@@ -4652,12 +4652,8 @@ function EmailsApp() {
 
   function handleSync() {
     setSyncing(true);
-    fetch("/api/gmail-sync", { method: "POST" })
-      .then(function(r) { return r.json(); })
-      .then(function() {
-        return sbFetch("emails", { select: "*", order: "date_reception.desc" });
-      })
-      .then(function(rows) { setEmails(rows); setSyncing(false); })
+    sbFetch("emails", { select: "*", order: "date_reception.desc" })
+      .then(function(rows) { setEmails(rows || []); setSyncing(false); })
       .catch(function(e) { alert("Erreur : " + e.message); setSyncing(false); });
   }
 
@@ -4701,8 +4697,39 @@ function EmailsApp() {
 
   function getPartenaire(id) { return id ? partenaires.find(function(p) { return p.id === id; }) : null; }
 
+  // Détection spam/pub automatique
+  function isSpam(email) {
+    var sender = (email.de || "").toLowerCase();
+    var subj = (email.sujet || "").toLowerCase();
+    var cat = (email.categorie || "");
+    if (cat === "spam") return true;
+    var spamSenders = ["mailer-daemon@googlemail.com","support@greensm.com","vnhuonglt@greensm.com","drive-shares-dm-noreply@google.com","payments-noreply@google.com","postmaster@crownx.com.vn"];
+    for (var i = 0; i < spamSenders.length; i++) { if (sender.includes(spamSenders[i])) return true; }
+    var spamKeywords = ["delivery status notification","green sm business","[green sm","bùng nổ ưu đãi","share request for"];
+    for (var j = 0; j < spamKeywords.length; j++) { if (subj.includes(spamKeywords[j])) return true; }
+    return false;
+  }
+
+  function isFacture(email) {
+    var sender = (email.de || "").toLowerCase();
+    var subj = (email.sujet || "").toLowerCase();
+    var cat = (email.categorie || "");
+    if (cat === "facture") return true;
+    var factureSenders = ["einvoice","kiemtrahoadon","meinvoice","easyinvoice","crafthouse","mmvietnam","payments-noreply@google.com","giavinhdanang"];
+    for (var i = 0; i < factureSenders.length; i++) { if (sender.includes(factureSenders[i])) return true; }
+    var factureKw = ["hóa đơn","hoa don","invoice","m-invoice","tb: xuất hóa đơn","xuất hóa đơn"];
+    for (var j = 0; j < factureKw.length; j++) { if (subj.includes(factureKw[j])) return true; }
+    return false;
+  }
+
   // Filtrage
   var filtered = emails.filter(function(e) {
+    var spam = isSpam(e);
+    var facture = isFacture(e) && !spam;
+    if (filter === "spam") return spam;
+    if (filter === "factures") return facture;
+    // Par défaut : masquer spam, mais montrer factures dans "tous"
+    if (filter !== "spam" && spam) return false;
     if (filter === "recus" && e.type !== "recu") return false;
     if (filter === "envoyes" && e.type !== "envoye") return false;
     if (filter === "nonlus" && (e.lu || e.type !== "recu")) return false;
@@ -4716,7 +4743,9 @@ function EmailsApp() {
     return true;
   });
 
-  var nonLus = emails.filter(function(e) { return !e.lu && e.type === "recu"; }).length;
+  var nonLus = emails.filter(function(e) { return !e.lu && e.type === "recu" && !isSpam(e); }).length;
+  var spamCount = emails.filter(function(e) { return isSpam(e); }).length;
+  var factureCount = emails.filter(function(e) { return isFacture(e) && !isSpam(e); }).length;
 
   if (loading) return <Spinner />;
 
@@ -4730,7 +4759,8 @@ function EmailsApp() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>📧 Emails</span>
-              {nonLus > 0 && <span style={{ background: "#C8102E", color: "#fff", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>{nonLus}</span>}
+              {nonLus > 0 && <span style={{ background: "#C8102E", color: "#fff", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 }} title={nonLus + " non lu(s)"}>{nonLus}</span>}
+              {spamCount > 0 && <span style={{ background: "#555", color: "#ccc", borderRadius: 20, padding: "1px 8px", fontSize: 10 }} title={spamCount + " spam(s) masqué(s)"}>🚫 {spamCount}</span>}
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button onClick={handleSync} disabled={syncing} style={{ padding: "4px 10px", borderRadius: 6, border: "none", background: syncing ? "#444" : "#333", color: "#fff", cursor: "pointer", fontSize: 12 }}>{syncing ? "⟳..." : "⟳"}</button>
@@ -4828,16 +4858,20 @@ function EmailsApp() {
           </div>
         )}
         {/* Filtres */}
-        <div style={{ padding: "8px 12px", borderBottom: "1px solid #e0e0e0", display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ padding: "8px 12px", borderBottom: "1px solid #e0e0e0", display: "flex", gap: 5, flexWrap: "wrap" }}>
           {[
-            ["tous", "Tous", emails.length],
-            ["recus", "↙ Reçus", emails.filter(function(e) { return e.type === "recu"; }).length],
-            ["envoyes", "↗ Envoyés", emails.filter(function(e) { return e.type === "envoye"; }).length],
-            ["nonlus", "🔴 Non lus", nonLus],
+            ["tous", "📬 Tous", emails.filter(function(e) { return !isSpam(e); }).length, "#1a1a1a"],
+            ["recus", "↙ Reçus", emails.filter(function(e) { return e.type === "recu" && !isSpam(e); }).length, "#1a1a1a"],
+            ["envoyes", "↗ Envoyés", emails.filter(function(e) { return e.type === "envoye"; }).length, "#1a1a1a"],
+            ["nonlus", "🔴 Non lus", nonLus, "#C8102E"],
+            ["factures", "🧾 Factures", factureCount, "#BA7517"],
+            ["spam", "🚫 Spam", spamCount, "#888"],
           ].map(function(f) {
+            var active = filter === f[0];
+            var accentColor = f[3];
             return (
-              <button key={f[0]} onClick={function() { setFilter(f[0]); }} style={{ padding: "3px 10px", borderRadius: 20, border: "1px solid " + (filter === f[0] ? "#C8102E" : "#e0e0e0"), background: filter === f[0] ? "#C8102E" : "#fff", color: filter === f[0] ? "#fff" : "#555", cursor: "pointer", fontSize: 11, fontWeight: filter === f[0] ? 600 : 400, display: "flex", alignItems: "center", gap: 4 }}>
-                {f[1]} {f[2] > 0 && <span style={{ background: filter === f[0] ? "rgba(255,255,255,0.3)" : "#e0e0e0", borderRadius: 20, padding: "0 5px", fontSize: 10, fontWeight: 700 }}>{f[2]}</span>}
+              <button key={f[0]} onClick={function() { setFilter(f[0]); }} style={{ padding: "3px 9px", borderRadius: 20, border: "1px solid " + (active ? accentColor : "#e0e0e0"), background: active ? accentColor : "#fff", color: active ? "#fff" : "#555", cursor: "pointer", fontSize: 11, fontWeight: active ? 600 : 400, display: "flex", alignItems: "center", gap: 4, opacity: f[2] === 0 && !active ? 0.5 : 1 }}>
+                {f[1]} {f[2] > 0 && <span style={{ background: active ? "rgba(255,255,255,0.25)" : "#eee", borderRadius: 20, padding: "0 5px", fontSize: 10, fontWeight: 700 }}>{f[2]}</span>}
               </button>
             );
           })}
@@ -4941,23 +4975,43 @@ function EmailsApp() {
         {/* Liste */}
         <div style={{ flex: 1, overflowY: "auto" }}>
           {filtered.length === 0 ? (
-            <div style={{ padding: 20, textAlign: "center", color: "#aaa", fontSize: 13 }}>{filter === "nonlus" ? "🎉 Aucun email non lu !" : "Aucun email"}</div>
+            <div style={{ padding: 32, textAlign: "center", color: "#aaa", fontSize: 13 }}>
+              <div style={{ fontSize: 32, marginBottom: 8 }}>{filter === "nonlus" ? "🎉" : filter === "spam" ? "✅" : "📭"}</div>
+              <div>{filter === "nonlus" ? "Aucun email non lu !" : filter === "spam" ? "Aucun spam détecté" : "Aucun email"}</div>
+            </div>
           ) : filtered.map(function(email) {
             var isSelected = selected && selected.id === email.id;
             var part = getPartenaire(email.partenaire_id);
-            var dateStr = email.date_reception ? new Date(email.date_reception).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+            var spam = isSpam(email);
+            var facture = isFacture(email) && !spam;
+            var unread = !email.lu && email.type === "recu" && !spam;
+            var dateStr = email.date_reception ? (function() {
+              var d = new Date(email.date_reception);
+              var now = new Date();
+              var diffDays = Math.floor((now - d) / 86400000);
+              if (diffDays === 0) return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+              if (diffDays < 7) return d.toLocaleDateString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+              return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+            })() : "";
+            var senderName = email.type === "recu"
+              ? ((email.de || "").match(/^"?([^"<]+)"?\s*</) ? (email.de || "").match(/^"?([^"<]+)"?\s*</)[1].trim() : (email.de || "").split("@")[0])
+              : (email.a || "");
             return (
-              <div key={email.id} onClick={function() { setSelected(email); setCompose(false); if (!email.lu) handleMarkRead(email.id); }} style={{ padding: "12px 14px", borderBottom: "1px solid #f4f4f4", cursor: "pointer", background: isSelected ? "#C8102E08" : email.lu ? "#fff" : "#fff8f8", borderLeft: "3px solid " + (isSelected ? "#C8102E" : email.lu ? "transparent" : "#C8102E") }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                  <span style={{ fontSize: 12, fontWeight: !email.lu && email.type === "recu" ? 700 : 500, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 180 }}>{email.type === "recu" ? (email.de.match(/<(.+?)>/) ? email.de.split("<")[0].trim() : email.de) : "À : " + email.a}</span>
-                  <span style={{ fontSize: 10, color: "#aaa", flexShrink: 0 }}>{dateStr}</span>
+              <div key={email.id} onClick={function() { setSelected(email); setCompose(false); if (!email.lu && !spam) handleMarkRead(email.id); }} style={{ padding: "10px 14px", borderBottom: "1px solid #f0f0f0", cursor: "pointer", background: isSelected ? "#C8102E08" : unread ? "#fffbfb" : "#fff", borderLeft: "3px solid " + (isSelected ? "#C8102E" : unread ? "#C8102E" : facture ? "#BA751733" : spam ? "#ddd" : "transparent"), transition: "background 0.1s" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+                  <span style={{ fontSize: 12, fontWeight: unread ? 700 : 500, color: spam ? "#aaa" : "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 185 }}>{senderName}</span>
+                  <span style={{ fontSize: 10, color: "#bbb", flexShrink: 0, marginLeft: 6 }}>{dateStr}</span>
                 </div>
-                <div style={{ fontSize: 13, fontWeight: !email.lu && email.type === "recu" ? 700 : 400, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{email.sujet || "(sans objet)"}</div>
-                <div style={{ fontSize: 11, color: "#aaa", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>{(email.corps || "").substring(0, 60)}</div>
-                {part && <span style={{ fontSize: 10, background: "#C8102E11", color: "#C8102E", borderRadius: 10, padding: "1px 6px", marginTop: 4, display: "inline-block", fontWeight: 600 }}>{part.nom}</span>}
-                {email.importance === "urgent" && <span style={{ fontSize: 10, background: "#C8102E", color: "#fff", borderRadius: 10, padding: "1px 6px", marginTop: 4, display: "inline-block", fontWeight: 700, marginLeft: 4 }}>🔴 Urgent</span>}
-                {email.importance === "important" && <span style={{ fontSize: 10, background: "#BA7517", color: "#fff", borderRadius: 10, padding: "1px 6px", marginTop: 4, display: "inline-block", fontWeight: 700, marginLeft: 4 }}>🟡 Important</span>}
-                {email.dossier_id && (function() { var d = dossiers.find(function(x) { return x.id === email.dossier_id; }); return d ? <span style={{ fontSize: 10, background: d.couleur + "22", color: d.couleur, borderRadius: 10, padding: "1px 6px", marginTop: 4, display: "inline-block", fontWeight: 600, marginLeft: 4 }}>{d.icone} {d.nom}</span> : null; })()}
+                <div style={{ fontSize: 12, fontWeight: unread ? 700 : 400, color: spam ? "#aaa" : "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 2 }}>{email.sujet || "(sans objet)"}</div>
+                <div style={{ fontSize: 11, color: "#bbb", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(email.corps || "").replace(/\n/g, " ").substring(0, 70)}</div>
+                <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {part && <span style={{ fontSize: 10, background: "#C8102E11", color: "#C8102E", borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>🏢 {part.nom}</span>}
+                  {email.importance === "urgent" && <span style={{ fontSize: 10, background: "#C8102E", color: "#fff", borderRadius: 10, padding: "1px 7px", fontWeight: 700 }}>🔴 Urgent</span>}
+                  {email.importance === "important" && <span style={{ fontSize: 10, background: "#BA751722", color: "#BA7517", borderRadius: 10, padding: "1px 7px", fontWeight: 700 }}>🟡 Important</span>}
+                  {facture && <span style={{ fontSize: 10, background: "#BA751711", color: "#BA7517", borderRadius: 10, padding: "1px 7px" }}>🧾 Facture</span>}
+                  {spam && <span style={{ fontSize: 10, background: "#f4f4f4", color: "#aaa", borderRadius: 10, padding: "1px 7px" }}>🚫 Spam</span>}
+                  {email.dossier_id && (function() { var d = dossiers.find(function(x) { return x.id === email.dossier_id; }); return d ? <span style={{ fontSize: 10, background: d.couleur + "18", color: d.couleur, borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>{d.icone} {d.nom}</span> : null; })()}
+                </div>
               </div>
             );
           })}
