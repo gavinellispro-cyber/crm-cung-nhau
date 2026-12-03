@@ -230,6 +230,7 @@ function Dashboard(props) {
   var dashEvtState = useState(null); var dashEvtId = dashEvtState[0]; var setDashEvtId = dashEvtState[1];
 
   useEffect(function() {
+    var todayStr = new Date().toISOString().split("T")[0];
     Promise.all([
       sbFetch("evenements", { select: "*" }),
       sbFetch("depenses", { select: "*" }),
@@ -239,11 +240,39 @@ function Dashboard(props) {
       sbFetch("taches", { select: "*", filter: "statut=neq.Termine", order: "date_echeance.asc" }),
       sbFetch("actions_partenaires", { select: "*", filter: "statut=eq.En+attente", order: "date_prevue.asc" }),
       sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }),
+      sbFetch("actions_partenaires", { select: "id,partenaire_id,date_prevue,statut", filter: "statut=eq.Confirme", order: "date_prevue.desc" }),
     ]).then(function(r) {
       var allTaches = r[5];
       var tachesGenerales = allTaches.filter(function(t) { return !t.evenement_id; });
       var tachesEvenements = allTaches.filter(function(t) { return !!t.evenement_id; });
-      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: r[4], taches: tachesGenerales, tachesEvt: tachesEvenements, actions: r[6], emails: r[7] });
+      var allParts = r[4] || [];
+      var allActionsConfirm = r[8] || [];
+      var allEmails = r[7] || [];
+      // Calculer relances: partenaires actifs/prospect/à relancer sans contact depuis 14j
+      var limit14 = new Date(); limit14.setDate(limit14.getDate() - 14);
+      var limit14Str = limit14.toISOString().split("T")[0];
+      var partsActifs = allParts.filter(function(p) {
+        return p.statut === "Actif" || p.statut === "A relancer" || p.statut === "Prospect";
+      });
+      var relancesDash = partsActifs.map(function(p) {
+        var lastAction = allActionsConfirm.filter(function(a) { return a.partenaire_id === p.id; })[0];
+        var lastEmail = allEmails.filter(function(e) { return e.partenaire_id === p.id; })[0];
+        var lastActionDate = lastAction ? lastAction.date_prevue : null;
+        var lastEmailDate = lastEmail ? (lastEmail.date_reception || "").split("T")[0] : null;
+        var lastContact = null;
+        if (lastActionDate && lastEmailDate) lastContact = lastActionDate > lastEmailDate ? lastActionDate : lastEmailDate;
+        else lastContact = lastActionDate || lastEmailDate;
+        var joursDepuis = lastContact ? Math.floor((new Date(todayStr) - new Date(lastContact)) / 86400000) : null;
+        return Object.assign({}, p, { lastContact: lastContact, joursDepuis: joursDepuis });
+      }).filter(function(p) {
+        return !p.lastContact || p.lastContact <= limit14Str;
+      }).sort(function(a, b) {
+        if (a.joursDepuis === null && b.joursDepuis === null) return a.nom > b.nom ? 1 : -1;
+        if (a.joursDepuis === null) return -1;
+        if (b.joursDepuis === null) return 1;
+        return b.joursDepuis - a.joursDepuis;
+      });
+      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, actions: r[6], emails: allEmails, relances: relancesDash });
       setLoading(false);
     }).catch(function() { setLoading(false); });
   }, []);
@@ -308,6 +337,7 @@ function Dashboard(props) {
   var sponsors = data.partenaires.filter(function(p) { return p.type === "Sponsor"; });
   var valeur = sponsors.filter(function(s) { return s.statut === "Actif"; }).reduce(function(sum, s) { return sum + Number(s.montant_annuel || 0); }, 0);
   var totalPending = (data.taches || []).length + (data.actions || []).length + (data.tachesEvt || []).length;
+  var nbRelances = (data.relances || []).length;
 
   // Prochains événements : à venir + confirmés (les 5 prochains)
   var todayStr = now.toISOString().split("T")[0];
@@ -325,6 +355,10 @@ function Dashboard(props) {
       <div style={{ display: "flex", gap: 4, background: "#2a2a2a", borderRadius: 10, padding: 4, alignSelf: "flex-start" }}>
         <button onClick={function() { setDashView("general"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "general" ? "#C8102E" : "transparent", color: dashView === "general" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "general" ? 600 : 400 }}>📊 Vue générale</button>
         <button onClick={function() { setDashView("taches"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "taches" ? "#C8102E" : "transparent", color: dashView === "taches" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "taches" ? 600 : 400 }}>📋 Tâches{totalPending > 0 ? " (" + totalPending + ")" : ""}</button>
+        <button onClick={function() { setDashView("relances"); }} style={{ position: "relative", padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "relances" ? "#C8102E" : "transparent", color: dashView === "relances" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "relances" ? 600 : 400 }}>
+          🔁 Relances
+          {nbRelances > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbRelances > 9 ? "9+" : nbRelances}</span>}
+        </button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
         {/* ── EMAILS À TRAITER ── */}
@@ -379,7 +413,51 @@ function Dashboard(props) {
 
         <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} />
       </div>
-      <div style={{ display: ["general","evtMois","evtAnnee","part_ONG","part_Shelter","part_Ecole","part_Sponsor","coaches","retard","actions"].indexOf(dashView) >= 0 ? "flex" : "none", flexDirection: "column", gap: 20 }}>
+
+      {/* ── VUE RELANCES PARTENAIRES ── */}
+      <div style={{ display: dashView === "relances" ? "flex" : "none", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <SectionTitle>🔁 Relances partenaires à faire</SectionTitle>
+          {nbRelances > 0 && <span style={{ fontSize: 13, color: "#888" }}>{nbRelances} partenaire{nbRelances > 1 ? "s" : ""} sans contact depuis 14+ jours</span>}
+        </div>
+        {nbRelances === 0 ? (
+          <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e0e0e0", padding: "32px 24px", textAlign: "center" }}>
+            <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: "#1D9E75" }}>Tous les partenaires sont à jour !</div>
+            <div style={{ fontSize: 13, color: "#aaa", marginTop: 4 }}>Aucun partenaire sans contact depuis plus de 14 jours.</div>
+          </div>
+        ) : (
+          <div style={{ background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, overflow: "hidden" }}>
+            {(data.relances || []).map(function(p, idx) {
+              var urgence = !p.lastContact ? "jamais" : p.joursDepuis >= 30 ? "critique" : "relance";
+              var couleur = urgence === "jamais" ? "#7B2D8B" : urgence === "critique" ? "#C8102E" : "#BA7517";
+              var MOIS_SH = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"];
+              function fDate(d) { if (!d) return null; var p2=d.split("-"); return parseInt(p2[2],10) + " " + MOIS_SH[parseInt(p2[1],10)-1]; }
+              return (
+                <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", borderBottom: idx < (data.relances||[]).length - 1 ? "1px solid #f4f4f4" : "none" }}>
+                  <div style={{ width: 10, height: 10, borderRadius: "50%", background: couleur, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: "#1a1a1a" }}>{p.nom}</div>
+                    <div style={{ fontSize: 12, color: "#aaa", marginTop: 1 }}>
+                      {p.type}{p.contact_nom ? " · " + p.contact_nom : ""}{p.ville ? " · " + p.ville : ""}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ fontSize: 12, color: couleur, fontWeight: 700 }}>
+                      {!p.lastContact ? "⚠️ Jamais contacté" : "Dernier contact : " + fDate(p.lastContact) + " (" + p.joursDepuis + "j)"}
+                    </div>
+                    <span style={{ fontSize: 11, background: couleur + "18", color: couleur, border: "1px solid " + couleur + "44", borderRadius: 20, padding: "2px 10px", display: "inline-block", marginTop: 4 }}>
+                      {urgence === "jamais" ? "Jamais contacté" : urgence === "critique" ? "⚠️ Critique (30j+)" : "🔁 À relancer"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: ["general","evtMois","evtAnnee","part_ONG","part_Shelter","part_Ecole","part_Sponsor","coaches","retard","actions","relances"].indexOf(dashView) >= 0 ? "flex" : "none", flexDirection: "column", gap: 20 }}>
 
         {/* ── ACTIVITÉS ── */}
         <SectionTitle>Activités</SectionTitle>
@@ -523,7 +601,7 @@ function Dashboard(props) {
 
         {/* ── OPÉRATIONS ── */}
         <SectionTitle>Opérations</SectionTitle>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
           {/* Coaches actifs */}
           <div onClick={function() { setDashView(dashView === "coaches" ? "general" : "coaches"); }} style={{ background: dashView === "coaches" ? "#1a1a1a" : "#fff", border: "1px solid " + (dashView === "coaches" ? "#1a1a1a" : "#e0e0e0"), borderRadius: 12, padding: "16px 18px", cursor: "pointer", transition: "all .15s" }}>
             <span style={{ fontSize: 11, color: dashView === "coaches" ? "rgba(255,255,255,0.6)" : "#888", textTransform: "uppercase", letterSpacing: 1 }}>Coaches actifs</span>
@@ -540,7 +618,14 @@ function Dashboard(props) {
           <div onClick={function() { setDashView(dashView === "actions" ? "general" : "actions"); }} style={{ background: dashView === "actions" ? "#1a1a1a" : "#fff", border: "1px solid " + (dashView === "actions" ? "#1a1a1a" : "#e0e0e0"), borderRadius: 12, padding: "16px 18px", cursor: "pointer", transition: "all .15s" }}>
             <span style={{ fontSize: 11, color: dashView === "actions" ? "rgba(255,255,255,0.6)" : "#888", textTransform: "uppercase", letterSpacing: 1 }}>⏳ Actions en attente</span>
             <div style={{ fontSize: 28, fontWeight: 700, color: dashView === "actions" ? "#fff" : (actionsEnAttente > 0 ? "#BA7517" : "#888"), lineHeight: 1.2, marginTop: 4 }}>{actionsEnAttente}</div>
-            <div style={{ fontSize: 11, color: dashView === "actions" ? "rgba(255,255,255,0.7)" : (actionsEnAttente > 0 ? "#BA7517" : "#aaa"), marginTop: 6, fontWeight: 500 }}>{dashView === "actions" ? "▲ Masquer" : (actionsEnAttente > 0 ? "▼ Voir le détail" : "à relancer")}</div>
+            <div style={{ fontSize: 11, color: dashView === "actions" ? "rgba(255,255,255,0.7)" : (actionsEnAttente > 0 ? "#BA7517" : "#aaa"), marginTop: 6, fontWeight: 500 }}>{dashView === "actions" ? "▲ Masquer" : (actionsEnAttente > 0 ? "▼ Voir le détail" : "Aucune")}</div>
+          </div>
+          {/* Relances partenaires */}
+          <div onClick={function() { setDashView("relances"); }} style={{ background: dashView === "relances" ? "#1a1a1a" : "#fff", border: "2px solid " + (dashView === "relances" ? "#1a1a1a" : (nbRelances > 0 ? "#C8102E" : "#e0e0e0")), borderRadius: 12, padding: "16px 18px", cursor: "pointer", transition: "all .15s", position: "relative" }}>
+            {nbRelances > 0 && dashView !== "relances" && <span style={{ position: "absolute", top: 10, right: 12, background: "#C8102E", color: "#fff", borderRadius: "50%", width: 20, height: 20, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{nbRelances > 9 ? "9+" : nbRelances}</span>}
+            <span style={{ fontSize: 11, color: dashView === "relances" ? "rgba(255,255,255,0.6)" : "#888", textTransform: "uppercase", letterSpacing: 1 }}>🔁 Relances</span>
+            <div style={{ fontSize: 28, fontWeight: 700, color: dashView === "relances" ? "#fff" : (nbRelances > 0 ? "#C8102E" : "#1D9E75"), lineHeight: 1.2, marginTop: 4 }}>{nbRelances}</div>
+            <div style={{ fontSize: 11, color: dashView === "relances" ? "rgba(255,255,255,0.7)" : (nbRelances > 0 ? "#C8102E" : "#aaa"), marginTop: 6, fontWeight: 500 }}>{dashView === "relances" ? "▲ Masquer" : (nbRelances > 0 ? "▼ Partenaires à relancer" : "Tout est à jour ✅")}</div>
           </div>
         </div>
 
@@ -624,6 +709,50 @@ function Dashboard(props) {
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Détail relances partenaires inline */}
+        {dashView === "relances" && (
+          <div style={{ background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, overflow: "hidden" }}>
+            <div style={{ padding: "14px 18px", borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: "#C8102E" }}>🔁 Relances partenaires</span>
+              <span style={{ fontSize: 12, color: "#888" }}>{nbRelances} partenaire{nbRelances > 1 ? "s" : ""} sans contact depuis 14+ jours</span>
+            </div>
+            {nbRelances === 0 ? (
+              <div style={{ padding: "16px 18px", fontSize: 13, color: "#1D9E75", fontWeight: 600 }}>✅ Tous les partenaires sont à jour !</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                {(data.relances || []).slice(0, 15).map(function(p, idx) {
+                  var urgence = !p.lastContact ? "jamais" : p.joursDepuis >= 30 ? "critique" : "relance";
+                  var couleur = urgence === "jamais" ? "#7B2D8B" : urgence === "critique" ? "#C8102E" : "#BA7517";
+                  var MOIS_SH2 = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"];
+                  function fD(d) { if (!d) return null; var pts=d.split("-"); return parseInt(pts[2],10) + " " + MOIS_SH2[parseInt(pts[1],10)-1]; }
+                  return (
+                    <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 18px", borderBottom: idx < (data.relances||[]).slice(0,15).length - 1 ? "1px solid #f4f4f4" : "none" }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: couleur, flexShrink: 0 }} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a" }}>{p.nom}</div>
+                        <div style={{ fontSize: 11, color: "#aaa" }}>{p.type}{p.contact_nom ? " · " + p.contact_nom : ""}</div>
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: 12, color: couleur, fontWeight: 700 }}>
+                          {!p.lastContact ? "Jamais contacté" : fD(p.lastContact) + " (" + p.joursDepuis + "j)"}
+                        </div>
+                        <span style={{ fontSize: 10, background: couleur + "18", color: couleur, border: "1px solid " + couleur + "44", borderRadius: 20, padding: "1px 8px", display: "inline-block", marginTop: 3 }}>
+                          {urgence === "jamais" ? "⚠️ Jamais" : urgence === "critique" ? "🔴 Critique" : "🔁 Relancer"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+                {(data.relances||[]).length > 15 && (
+                  <div style={{ padding: "10px 18px", fontSize: 12, color: "#888", textAlign: "center", background: "#f9f9f9" }}>
+                    + {(data.relances||[]).length - 15} autres · Voir la vue complète dans Relances
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -4938,6 +5067,354 @@ function EmailsApp() {
   );
 }
 
+// ── MA SEMAINE ─────────────────────────────────────────────────
+function MaSemaine() {
+  var s = useState(null); var data = s[0]; var setData = s[1];
+  var ls = useState(true); var loading = ls[0]; var setLoading = ls[1];
+
+  useEffect(function() {
+    var today = new Date();
+    var todayStr = today.toISOString().split("T")[0];
+    // Trouver lundi de la semaine courante
+    var dayOfWeek = today.getDay(); // 0=dim, 1=lun...
+    var diff = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+    var monday = new Date(today); monday.setDate(today.getDate() + diff);
+    var sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+    var monStr = monday.toISOString().split("T")[0];
+    var sunStr = sunday.toISOString().split("T")[0];
+    var limit14 = new Date(today); limit14.setDate(today.getDate() - 14);
+    var limit14Str = limit14.toISOString().split("T")[0];
+
+    Promise.all([
+      sbFetch("evenements", { select: "*", filter: "date_debut=gte." + monStr + "&date_debut=lte." + sunStr }),
+      sbFetch("actions_partenaires", { select: "*", order: "date_prevue.asc" }),
+      sbFetch("partenaires", { select: "*" }),
+      sbFetch("emails", { select: "id,de,sujet,date_reception,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }),
+      sbFetch("coaches", { select: "*", filter: "statut=eq.Actif" }),
+      sbFetch("evenements", { select: "*", filter: "date_debut=gte." + todayStr + "&date_debut=lte." + sunStr }),
+    ]).then(function(r) {
+      var evtsSemaine = r[0] || [];
+      var allActions = r[1] || [];
+      var allParts = r[2] || [];
+      var allEmails = r[3] || [];
+      var coaches = r[4] || [];
+      var evtsWeekend = r[5] || [];
+
+      // Calculer derniere_interaction pour chaque partenaire
+      var partsActifs = allParts.filter(function(p) {
+        return p.statut === "Actif" || p.statut === "A relancer" || p.statut === "Prospect";
+      });
+
+      var partsAvecRelance = partsActifs.map(function(p) {
+        var actionsPartenaire = allActions.filter(function(a) { return a.partenaire_id === p.id; });
+        var emailsPartenaire = allEmails.filter(function(e) { return e.partenaire_id === p.id; });
+
+        var lastActionDate = actionsPartenaire
+          .filter(function(a) { return a.statut === "Confirme" && a.date_prevue; })
+          .map(function(a) { return a.date_prevue; })
+          .sort().pop() || null;
+
+        var lastEmailDate = emailsPartenaire
+          .map(function(e) { return e.date_reception ? e.date_reception.split("T")[0] : null; })
+          .filter(Boolean).sort().pop() || null;
+
+        var lastContact = null;
+        if (lastActionDate && lastEmailDate) {
+          lastContact = lastActionDate > lastEmailDate ? lastActionDate : lastEmailDate;
+        } else {
+          lastContact = lastActionDate || lastEmailDate;
+        }
+
+        var prochaine = allActions
+          .filter(function(a) { return a.partenaire_id === p.id && a.statut === "En attente"; })
+          .sort(function(a, b) { return a.date_prevue > b.date_prevue ? 1 : -1; })[0] || null;
+
+        var joursDepuis = lastContact ? Math.floor((new Date(todayStr) - new Date(lastContact)) / 86400000) : null;
+        var aRelancer = !lastContact || joursDepuis >= 14;
+
+        return Object.assign({}, p, {
+          lastContact: lastContact,
+          joursDepuis: joursDepuis,
+          prochaine: prochaine,
+          aRelancer: aRelancer,
+        });
+      });
+
+      var relances = partsAvecRelance.filter(function(p) { return p.aRelancer; })
+        .sort(function(a, b) {
+          if (a.joursDepuis === null && b.joursDepuis === null) return a.nom > b.nom ? 1 : -1;
+          if (a.joursDepuis === null) return -1;
+          if (b.joursDepuis === null) return 1;
+          return b.joursDepuis - a.joursDepuis;
+        });
+
+      // Séances du weekend (samedi-dimanche) avec coaches
+      var saturday = new Date(monday); saturday.setDate(monday.getDate() + 5);
+      var satStr = saturday.toISOString().split("T")[0];
+      var evtsWeekendFinal = evtsSemaine.filter(function(e) {
+        var d = e.date_debut ? e.date_debut.split("T")[0] : "";
+        return d >= satStr;
+      });
+
+      setData({
+        evtsMardi: evtsSemaine.filter(function(e) {
+          var d = e.date_debut ? e.date_debut.split("T")[0] : "";
+          return d === new Date(monday.getTime() + 1 * 86400000).toISOString().split("T")[0];
+        }),
+        evtsShelters: evtsSemaine.filter(function(e) {
+          return (e.type || "").toLowerCase().indexOf("shelter") >= 0 ||
+                 (e.type || "").toLowerCase().indexOf("orphelinat") >= 0 ||
+                 (e.lieu || "").toLowerCase().indexOf("shelter") >= 0;
+        }),
+        relances: relances,
+        evtsWeekend: evtsWeekendFinal,
+        coaches: coaches,
+        allActions: allActions,
+        allParts: allParts,
+      });
+      setLoading(false);
+    }).catch(function(e) { console.error(e); setLoading(false); });
+  }, []);
+
+  if (loading || !data) return <Spinner />;
+
+  var today = new Date();
+  var todayStr = today.toISOString().split("T")[0];
+  var dayOfWeek = today.getDay();
+  var diff = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+  var monday = new Date(today); monday.setDate(today.getDate() + diff);
+  var tuesday = new Date(monday); tuesday.setDate(monday.getDate() + 1);
+  var tuesdayStr = tuesday.toISOString().split("T")[0];
+  var saturdayStr = new Date(monday.getTime() + 5 * 86400000).toISOString().split("T")[0];
+  var sundayStr = new Date(monday.getTime() + 6 * 86400000).toISOString().split("T")[0];
+
+  var MOIS_FR = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"];
+  function fmtDate(d) {
+    if (!d) return "—";
+    var parts = d.split("T")[0].split("-");
+    return parseInt(parts[2],10) + " " + MOIS_FR[parseInt(parts[1],10)-1];
+  }
+
+  var colStyle = {
+    flex: 1,
+    minWidth: 0,
+    background: "#fff",
+    borderRadius: 12,
+    border: "1px solid #e0e0e0",
+    overflow: "hidden",
+    display: "flex",
+    flexDirection: "column",
+  };
+  var colHeaderStyle = function(color) {
+    return { background: color, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" };
+  };
+  var colBodyStyle = { padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", flex: 1 };
+
+  var cardStyle = {
+    background: "#f9f9f9",
+    border: "1px solid #efefef",
+    borderRadius: 8,
+    padding: "10px 12px",
+  };
+
+  // Shelters — séances orphelinats (mardi)
+  var sheltersList = data.allParts.filter(function(p) { return p.type === "Shelter"; });
+  var actionsONG = data.allActions.filter(function(a) {
+    var p = data.allParts.find(function(x) { return x.id === a.partenaire_id; });
+    return p && (p.type === "Shelter" || p.type === "ONG") && a.statut === "En attente";
+  }).sort(function(a,b){ return a.date_prevue > b.date_prevue ? 1 : -1; });
+
+  // Relances semaine (mercredi-jeudi)
+  var relancesSemaine = (data.relances || []).slice(0, 10);
+
+  // Évènements weekend
+  var evtsWeekend = data.evtsWeekend || [];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <h2 style={{ fontSize: 22, fontWeight: 700, color: "#1a1a1a", margin: 0 }}>📅 Ma Semaine</h2>
+        <span style={{ fontSize: 13, color: "#888" }}>
+          Semaine du {fmtDate(new Date(monday).toISOString())} au {fmtDate(new Date(monday.getTime() + 6 * 86400000).toISOString())}
+        </span>
+      </div>
+
+      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+
+        {/* ─── COLONNE 1 : MARDI — Orphelinats & séances ─── */}
+        <div style={colStyle}>
+          <div style={colHeaderStyle("#185FA5")}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>📅 Mardi</div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>Orphelinats · Organisation des séances</div>
+            </div>
+          </div>
+          <div style={colBodyStyle}>
+            {/* Prochaines actions Shelters / ONG */}
+            {actionsONG.length > 0 && (
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>Actions à faire</div>
+                {actionsONG.slice(0, 6).map(function(a) {
+                  var p = data.allParts.find(function(x) { return x.id === a.partenaire_id; });
+                  var isLate = a.date_prevue && a.date_prevue < todayStr;
+                  return (
+                    <div key={a.id} style={Object.assign({}, cardStyle, { borderLeft: "3px solid " + (isLate ? "#C8102E" : "#185FA5") })}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a" }}>{a.titre}</div>
+                      <div style={{ fontSize: 11, color: "#888", marginTop: 3 }}>
+                        {p ? p.nom + " · " : ""}{a.type}{a.date_prevue ? " · " + fmtDate(a.date_prevue) : ""}
+                        {isLate && <span style={{ marginLeft: 6, color: "#C8102E", fontWeight: 700 }}>En retard</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Shelters actifs */}
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6, marginTop: 4 }}>Shelters suivis</div>
+              {sheltersList.filter(function(p) { return p.statut === "Actif"; }).length === 0
+                ? <div style={{ fontSize: 12, color: "#aaa" }}>Aucun shelter actif</div>
+                : sheltersList.filter(function(p) { return p.statut === "Actif"; }).map(function(p) {
+                  var prochaineEvt = data.allActions.filter(function(a) { return a.partenaire_id === p.id && a.statut === "En attente"; })
+                    .sort(function(a,b){ return a.date_prevue > b.date_prevue ? 1 : -1; })[0];
+                  return (
+                    <div key={p.id} style={cardStyle}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div style={{ width: 7, height: 7, borderRadius: "50%", background: "#185FA5", flexShrink: 0 }} />
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a" }}>{p.nom}</div>
+                          {p.contact_nom && <div style={{ fontSize: 11, color: "#aaa" }}>{p.contact_nom}</div>}
+                          {prochaineEvt && <div style={{ fontSize: 11, color: "#185FA5", marginTop: 2 }}>⏳ {prochaineEvt.titre} · {fmtDate(prochaineEvt.date_prevue)}</div>}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              }
+            </div>
+
+            {actionsONG.length === 0 && sheltersList.filter(function(p) { return p.statut === "Actif"; }).length === 0 && (
+              <div style={{ fontSize: 13, color: "#aaa", textAlign: "center", padding: "20px 0" }}>Aucune action orphelinat cette semaine 🎉</div>
+            )}
+          </div>
+        </div>
+
+        {/* ─── COLONNE 2 : MERCREDI-JEUDI — Relances partenaires ─── */}
+        <div style={colStyle}>
+          <div style={colHeaderStyle("#9B1C1C")}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>📞 Mercredi – Jeudi</div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>Relances partenaires · RDV · Présentations</div>
+            </div>
+            {relancesSemaine.length > 0 && (
+              <span style={{ background: "#C8102E", color: "#fff", borderRadius: 20, padding: "2px 10px", fontSize: 12, fontWeight: 700 }}>
+                {relancesSemaine.length} à relancer
+              </span>
+            )}
+          </div>
+          <div style={colBodyStyle}>
+            {relancesSemaine.length === 0 ? (
+              <div style={{ fontSize: 13, color: "#aaa", textAlign: "center", padding: "20px 0" }}>Tous les partenaires sont à jour ✅</div>
+            ) : (
+              relancesSemaine.map(function(p) {
+                var urgence = p.joursDepuis === null ? "jamais" : p.joursDepuis >= 30 ? "critique" : "relance";
+                var couleur = urgence === "jamais" ? "#7B2D8B" : urgence === "critique" ? "#C8102E" : "#BA7517";
+                return (
+                  <div key={p.id} style={Object.assign({}, cardStyle, { borderLeft: "3px solid " + couleur })}>
+                    <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.nom}</div>
+                        <div style={{ fontSize: 11, color: "#aaa", marginTop: 2 }}>
+                          {p.type}{p.contact_nom ? " · " + p.contact_nom : ""}
+                        </div>
+                        <div style={{ fontSize: 11, marginTop: 4, color: couleur, fontWeight: 600 }}>
+                          {p.joursDepuis === null ? "⚠️ Jamais contacté" : "Dernier contact : il y a " + p.joursDepuis + " j"}
+                        </div>
+                        {p.prochaine && (
+                          <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>
+                            ➡️ {p.prochaine.titre} · {fmtDate(p.prochaine.date_prevue)}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ flexShrink: 0 }}>
+                        <span style={{ background: couleur + "18", color: couleur, borderRadius: 20, padding: "2px 8px", fontSize: 11, fontWeight: 700, border: "1px solid " + couleur + "44" }}>
+                          {urgence === "jamais" ? "Jamais" : urgence === "critique" ? "Critique" : "À relancer"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* ─── COLONNE 3 : VENDREDI — Logistique weekend ─── */}
+        <div style={colStyle}>
+          <div style={colHeaderStyle("#1D9E75")}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#fff" }}>🏉 Vendredi</div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>Séances weekend · Confirmations coaches</div>
+            </div>
+          </div>
+          <div style={colBodyStyle}>
+            {evtsWeekend.length === 0 ? (
+              <div style={{ fontSize: 13, color: "#aaa", textAlign: "center", padding: "20px 0" }}>Pas de séance ce weekend 😴</div>
+            ) : (
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>Séances à venir</div>
+                {evtsWeekend.map(function(e) {
+                  var dateStr = e.date_debut ? e.date_debut.split("T")[0] : "";
+                  var isSat = dateStr === saturdayStr;
+                  var daysLeft = Math.ceil((new Date(dateStr) - today) / 86400000);
+                  var conf = e.confirmation_statut;
+                  var confColor = conf === "Confirmé" || conf === "Confirme" ? "#1D9E75" : conf === "Annulé" ? "#C8102E" : "#BA7517";
+                  return (
+                    <div key={e.id} style={Object.assign({}, cardStyle, { borderLeft: "3px solid " + confColor, marginBottom: 6 })}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, background: isSat ? "#1D9E7520" : "#18375820", color: isSat ? "#1D9E75" : "#185FA5", borderRadius: 6, padding: "1px 7px" }}>
+                          {isSat ? "SAM" : "DIM"}
+                        </span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "#1a1a1a", flex: 1 }}>{e.titre}</span>
+                      </div>
+                      {e.lieu && <div style={{ fontSize: 11, color: "#888" }}>📍 {e.lieu}</div>}
+                      {e.nombre_enfants_presents > 0 && <div style={{ fontSize: 11, color: "#1D9E75", marginTop: 2 }}>👦 {e.nombre_enfants_presents} enfants</div>}
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+                        <span style={{ fontSize: 11, color: confColor, fontWeight: 600 }}>
+                          {conf === "Confirmé" || conf === "Confirme" ? "✅ Confirmé" : conf === "Annulé" ? "❌ Annulé" : "⏳ En attente"}
+                        </span>
+                        <span style={{ fontSize: 11, color: daysLeft <= 2 ? "#C8102E" : "#aaa", fontWeight: daysLeft <= 2 ? 700 : 400 }}>
+                          {daysLeft === 0 ? "Aujourd'hui" : daysLeft === 1 ? "Demain" : "Dans " + daysLeft + "j"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Résumé coaches */}
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6, marginTop: 4 }}>Coaches actifs</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {data.coaches.map(function(c) {
+                  return (
+                    <span key={c.id} style={{ background: "#1D9E7515", color: "#1D9E75", border: "1px solid #1D9E7540", borderRadius: 20, padding: "3px 10px", fontSize: 12, fontWeight: 600 }}>
+                      {c.prenom} {c.nom}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
 var TABS = [
   { id: "dashboard", label: "Dashboard" },
   { id: "partenaires", label: "Partenaires" },
@@ -4945,6 +5422,7 @@ var TABS = [
   { id: "coaches", label: "Coaches" },
   { id: "equipement", label: "Équipement" },
   { id: "emails", label: "Emails" },
+  { id: "semaine", label: "📅 Ma Semaine" },
 ];
 
 export default function App() {
@@ -5024,6 +5502,7 @@ export default function App() {
         {tab === "coaches" && <Coaches />}
         {tab === "equipement" && <Equipement />}
         {tab === "emails" && <EmailsApp />}
+        {tab === "semaine" && <MaSemaine />}
       </div>
       {adminOpen && <AdminPanel currentUser={currentUser} onClose={function() { setAdminOpen(false); }} />}
       {changePassOpen && <ChangerMotDePasse currentUser={currentUser} onClose={function() { setChangePassOpen(false); }} />}
