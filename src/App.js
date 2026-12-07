@@ -565,10 +565,13 @@ function Dashboard(props) {
         function doScan() {
           setScanning(true);
           fetch("/api/scan-contacts", { method: "POST" })
-            .then(function() {
+            .then(function(r) { return r.json(); })
+            .then(function(result) {
+              console.log("[scan-contacts] résultat:", result);
               return sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" });
             })
             .then(function(cd) {
+              console.log("[scan-contacts] contacts_detectes récupérés:", (cd||[]).length);
               setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: cd || [] }); });
               setScanDone(true);
             })

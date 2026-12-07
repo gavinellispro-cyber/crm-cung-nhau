@@ -35,6 +35,8 @@ function extractName(fromStr, fallback) {
 
 module.exports = async function handler(req, res) {
   try {
+    console.log('[scan-contacts] start, SUPABASE_URL:', process.env.SUPABASE_URL ? 'ok' : 'MISSING');
+
     // Tous les emails reçus sans partenaire_id
     const { data: emails, error: eErr } = await supabase
       .from('emails')
@@ -43,12 +45,14 @@ module.exports = async function handler(req, res) {
       .is('partenaire_id', null)
       .order('date_reception', { ascending: false });
 
+    console.log('[scan-contacts] emails found:', (emails || []).length, 'error:', eErr?.message);
     if (eErr) return res.status(500).json({ error: eErr.message });
 
     // Contacts déjà détectés (tous, même ignorés) pour éviter doublons
-    const { data: existing } = await supabase
+    const { data: existing, error: cdErr } = await supabase
       .from('contacts_detectes')
       .select('email');
+    console.log('[scan-contacts] existing contacts_detectes:', (existing || []).length, 'error:', cdErr?.message);
     const existingEmails = new Set((existing || []).map(c => c.email.toLowerCase()));
 
     // Partenaires existants
@@ -60,18 +64,20 @@ module.exports = async function handler(req, res) {
       .map(p => p.contact_email.toLowerCase()));
 
     let inserted = 0;
+    let skipped = 0;
     const seen = new Set();
 
     for (const email of (emails || [])) {
       const rawEmail = extractEmail(email.de);
-      if (!rawEmail) continue;
-      if (shouldIgnore(rawEmail)) continue;
-      if (partEmails.has(rawEmail)) continue;       // déjà partenaire
-      if (existingEmails.has(rawEmail)) continue;   // déjà détecté
-      if (seen.has(rawEmail)) continue;             // doublon dans ce scan
+      if (!rawEmail) { skipped++; continue; }
+      if (shouldIgnore(rawEmail)) { skipped++; continue; }
+      if (partEmails.has(rawEmail)) { skipped++; continue; }
+      if (existingEmails.has(rawEmail)) { skipped++; continue; }
+      if (seen.has(rawEmail)) { skipped++; continue; }
       seen.add(rawEmail);
 
       const nom = extractName(email.de, rawEmail);
+      console.log('[scan-contacts] inserting:', rawEmail, nom);
       const { error } = await supabase.from('contacts_detectes').insert({
         email: rawEmail,
         nom: nom,
@@ -85,12 +91,15 @@ module.exports = async function handler(req, res) {
       if (!error) {
         inserted++;
         existingEmails.add(rawEmail);
+      } else {
+        console.log('[scan-contacts] insert error:', error.message, 'for', rawEmail);
       }
     }
 
-    return res.status(200).json({ scanned: (emails || []).length, inserted });
+    console.log('[scan-contacts] done — inserted:', inserted, 'skipped:', skipped);
+    return res.status(200).json({ scanned: (emails || []).length, inserted, skipped });
   } catch (err) {
-    console.error('Scan error:', err);
+    console.error('[scan-contacts] catch error:', err);
     return res.status(500).json({ error: err.message });
   }
 };
