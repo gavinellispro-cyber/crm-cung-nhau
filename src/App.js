@@ -646,7 +646,7 @@ function Dashboard(props) {
       sbFetch("taches", { select: "*", filter: "statut=neq.Termine", order: "date_echeance.asc" }),
       sbFetch("taches", { select: "*", filter: "statut=eq.Termine", order: "date_completion.desc" }),
       sbFetch("actions_partenaires", { select: "*", filter: "statut=eq.En+attente", order: "date_prevue.asc" }),
-      sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }),
+      sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id,note,en_suivi", filter: "type=eq.recu", order: "date_reception.desc" }),
       sbFetch("actions_partenaires", { select: "id,partenaire_id,date_prevue,statut", filter: "statut=eq.Confirme", order: "date_prevue.desc" }),
       sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" }),
     ]).then(function(r) {
@@ -789,7 +789,7 @@ function Dashboard(props) {
         <button onClick={function() { setDashView("report"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "report" ? "#C8102E" : "transparent", color: dashView === "report" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "report" ? 600 : 400 }}>📋 Report</button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu && !e.en_suivi) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id,note,en_suivi", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -4373,7 +4373,9 @@ function TaskCard(props) {
           {(part || t._partNom || t.partenaire_nom_temp) && <span onClick={function(e) { e.stopPropagation(); if (part) onOpenFiche(part.id); }} style={{ fontSize: 11, color: "#1D9E75", fontWeight: 600, cursor: part ? "pointer" : "default" }}>🏢 {part ? part.nom : (t._partNom || t.partenaire_nom_temp)}</span>}
           {t._isAction && <span style={{ fontSize: 10, background: "#BA751722", color: "#BA7517", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>Action partenaire</span>}
           {t._isEvtTask && <span style={{ fontSize: 10, background: "#9B1C1C22", color: "#9B1C1C", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📅 {t._evtNom}</span>}
-          {t._isEmail && <span style={{ fontSize: 10, background: "#6B21A822", color: "#6B21A8", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📧 Email non lu</span>}
+          {t._isEmail && !t._enSuivi && <span style={{ fontSize: 10, background: "#6B21A822", color: "#6B21A8", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📧 Email non lu</span>}
+          {t._isEmail && t._enSuivi && <span style={{ fontSize: 10, background: "#FEF3C7", color: "#92400E", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📌 En suivi</span>}
+          {t._isEmail && t._note && <span style={{ fontSize: 10, background: "#E0F2FE", color: "#0369A1", borderRadius: 10, padding: "1px 6px", fontWeight: 600, marginLeft: 4 }}>📝 Note</span>}
         </div>
       </div>
     </div>
@@ -4397,14 +4399,35 @@ function EmailDetailModal(props) {
   var suiviOpenS = useState(false); var suiviOpen = suiviOpenS[0]; var setSuiviOpen = suiviOpenS[1];
   var suiviTitreS = useState(""); var suiviTitre = suiviTitreS[0]; var setSuiviTitre = suiviTitreS[1];
   var suiviDateS = useState(""); var suiviDate = suiviDateS[0]; var setSuiviDate = suiviDateS[1];
+  // Note + suivi
+  var noteTextS = useState(""); var noteText = noteTextS[0]; var setNoteText = noteTextS[1];
+  var noteOpenS = useState(false); var noteOpen = noteOpenS[0]; var setNoteOpen = noteOpenS[1];
+  var noteSavingS = useState(false); var noteSaving = noteSavingS[0]; var setNoteSaving = noteSavingS[1];
+  var enSuiviS = useState(false); var enSuivi = enSuiviS[0]; var setEnSuivi = enSuiviS[1];
 
   useEffect(function() {
     if (!emailTask || !emailTask._originalId) return;
     setLoading(true);
     sbFetch("emails", { select: "*", filter: "id=eq." + emailTask._originalId })
-      .then(function(rows) { setEmail(rows && rows[0] ? rows[0] : null); setLoading(false); })
+      .then(function(rows) {
+        var e = rows && rows[0] ? rows[0] : null;
+        setEmail(e);
+        if (e) {
+          setNoteText(e.note || "");
+          setEnSuivi(!!e.en_suivi);
+        }
+        setLoading(false);
+      })
       .catch(function() { setLoading(false); });
   }, [emailTask && emailTask._originalId]);
+
+  function handleSaveNote() {
+    if (!email) return;
+    setNoteSaving(true);
+    sbUpdate("emails", email.id, { note: noteText, en_suivi: enSuivi })
+      .then(function() { setNoteSaving(false); setNoteOpen(false); })
+      .catch(function(err) { setNoteSaving(false); alert("Erreur : " + err.message); });
+  }
 
   if (!emailTask) return null;
 
@@ -4417,6 +4440,10 @@ function EmailDetailModal(props) {
   }
 
   function handleMarkRead() {
+    // Si en_suivi activé, on sauvegarde d'abord le flag avant de fermer
+    if (enSuivi && email) {
+      sbUpdate("emails", email.id, { note: noteText, en_suivi: true }).catch(function() {});
+    }
     onToggleEmail(emailTask._originalId);
     onClose();
   }
@@ -4629,24 +4656,66 @@ function EmailDetailModal(props) {
               React.createElement("button", { onClick: handleCreateSuivi, disabled: !suiviTitre.trim(), style: { padding: "7px 16px", background: "#1D9E75", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13, fontWeight: 600, opacity: !suiviTitre.trim() ? 0.6 : 1 } }, "✅ Créer")
             )
           ),
+          // ── Zone note
+          noteOpen && React.createElement("div", { style: { background: "#F0F9FF", border: "1px solid #BAE6FD", borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 8 } },
+            React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: "#0369A1" } }, "📝 Note interne"),
+            React.createElement("textarea", {
+              value: noteText,
+              onChange: function(e) { setNoteText(e.target.value); },
+              rows: 3,
+              style: Object.assign({}, inp, { resize: "vertical", fontFamily: "inherit" }),
+              placeholder: "Ajouter une note sur cet email…"
+            }),
+            // Toggle "garder visible"
+            React.createElement("label", { style: { display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "#1a1a1a", userSelect: "none" } },
+              React.createElement("input", {
+                type: "checkbox",
+                checked: enSuivi,
+                onChange: function(e) { setEnSuivi(e.target.checked); },
+                style: { width: 16, height: 16, accentColor: "#C8102E", cursor: "pointer" }
+              }),
+              React.createElement("span", null,
+                React.createElement("strong", null, "Garder en tâche"),
+                React.createElement("span", { style: { color: "#888", marginLeft: 6 } }, "— restera visible même après \"Marquer traité\"")
+              )
+            ),
+            React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
+              React.createElement("button", { onClick: function() { setNoteOpen(false); }, style: { padding: "7px 14px", background: "#f0f0f0", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13 } }, "Annuler"),
+              React.createElement("button", {
+                onClick: handleSaveNote,
+                disabled: noteSaving,
+                style: { padding: "7px 16px", background: "#0369A1", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13, fontWeight: 600, opacity: noteSaving ? 0.6 : 1 }
+              }, noteSaving ? "Sauvegarde…" : "💾 Sauvegarder")
+            )
+          ),
+          // ── Affichage note existante (si fermée)
+          !noteOpen && noteText && React.createElement("div", { style: { background: "#F0F9FF", border: "1px solid #BAE6FD", borderRadius: 8, padding: "10px 14px", cursor: "pointer" }, onClick: function() { setNoteOpen(true); } },
+            React.createElement("div", { style: { fontSize: 11, color: "#0369A1", fontWeight: 700, marginBottom: 4 } }, "📝 Note"),
+            React.createElement("div", { style: { fontSize: 13, color: "#1a1a1a", whiteSpace: "pre-wrap", lineHeight: 1.5 } }, noteText),
+            React.createElement("div", { style: { fontSize: 11, color: "#0369A1", marginTop: 6 } }, "✏️ Cliquer pour modifier")
+          ),
           // ── Boutons d'actions
           React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, paddingTop: 4 } },
             React.createElement("button", {
-              onClick: function() { setReplyOpen(!replyOpen); setSuiviOpen(false); },
+              onClick: function() { setReplyOpen(!replyOpen); setSuiviOpen(false); setNoteOpen(false); },
               style: { padding: "8px 16px", background: replyOpen ? "#1a1a1a" : "#f0f0f0", color: replyOpen ? "#fff" : "#1a1a1a", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
             }, "✈️ Répondre"),
             React.createElement("button", {
-              onClick: function() { setSuiviOpen(!suiviOpen); setReplyOpen(false); },
+              onClick: function() { setSuiviOpen(!suiviOpen); setReplyOpen(false); setNoteOpen(false); },
               style: { padding: "8px 16px", background: suiviOpen ? "#1D9E75" : "#f0fff4", color: suiviOpen ? "#fff" : "#1D9E75", border: "1px solid #1D9E7540", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
             }, "📋 Tâche de suivi"),
+            React.createElement("button", {
+              onClick: function() { setNoteOpen(!noteOpen); setReplyOpen(false); setSuiviOpen(false); },
+              style: { padding: "8px 16px", background: noteOpen ? "#0369A1" : (noteText ? "#E0F2FE" : "#f0f0f0"), color: noteOpen ? "#fff" : (noteText ? "#0369A1" : "#555"), border: noteText ? "1px solid #BAE6FD" : "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
+            }, noteText ? "📝 Note ✓" : "📝 Note"),
             part && React.createElement("button", {
               onClick: function() { onOpenFiche(part.id); onClose(); },
               style: { padding: "8px 16px", background: "#fef2f2", color: "#C8102E", border: "1px solid #C8102E40", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
             }, "🏢 Voir fiche " + part.nom),
             React.createElement("button", {
               onClick: handleMarkRead,
-              style: { padding: "8px 16px", background: "#f0f0f0", color: "#555", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600, marginLeft: "auto" }
-            }, "✅ Marquer traité")
+              style: { padding: "8px 16px", background: enSuivi ? "#FEF3C7" : "#f0f0f0", color: enSuivi ? "#92400E" : "#555", border: enSuivi ? "1px solid #F59E0B44" : "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600, marginLeft: "auto" }
+            }, enSuivi ? "📌 Garder & fermer" : "✅ Marquer traité")
           )
         )
   );
@@ -4699,7 +4768,9 @@ function TachesWidget(props) {
   var factureSendersWidget = ["einvoice","kiemtrahoadon","meinvoice","easyinvoice","crafthouse","mmvietnam","payments-noreply","giavinhdanang"];
   var factureKeywordsWidget = ["hóa đơn","hoa don","invoice","m-invoice","tb: xuất hóa đơn","xuất hóa đơn"];
   function isEmailTask(e) {
-    if (e.lu) return false;
+    // Si en_suivi activé, toujours visible même si lu
+    if (e.lu && !e.en_suivi) return false;
+    if (e.lu && e.en_suivi) return true; // court-circuiter les autres filtres aussi
     // Filtrer les emails antérieurs au 15 novembre 2026
     var dateStr = e.date_reception ? e.date_reception.split("T")[0] : null;
     if (!dateStr || dateStr < EMAIL_CUTOFF) return false;
@@ -4723,6 +4794,8 @@ function TachesWidget(props) {
       date_echeance: dateEmail,
       partenaire_id: e.partenaire_id || null,
       _partNom: part ? part.nom : null,
+      _enSuivi: !!e.en_suivi,
+      _note: e.note || null,
       statut: "A faire",
       _theme: "Communication",
       _interlocuteur: e.de || null,
