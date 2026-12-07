@@ -4265,12 +4265,20 @@ function TachesWidget(props) {
 
   function sortItems(list) {
     return list.slice().sort(function(a, b) {
-      var pOrder = { Urgente: 0, Haute: 1, Moyenne: 2, Basse: 3 };
+      // 1. Tâches en retard toujours en tête
       var isLateA = a.date_echeance && a.date_echeance < today;
       var isLateB = b.date_echeance && b.date_echeance < today;
       if (isLateA && !isLateB) return -1;
       if (!isLateA && isLateB) return 1;
-      if (a.date_echeance && b.date_echeance && a.date_echeance !== b.date_echeance) return a.date_echeance > b.date_echeance ? 1 : -1;
+      // 2. Trier par date décroissante (plus récentes en premier)
+      //    Les tâches sans date passent après celles avec date
+      var dA = a.date_echeance || "";
+      var dB = b.date_echeance || "";
+      if (dA && !dB) return -1;
+      if (!dA && dB) return 1;
+      if (dA !== dB) return dA > dB ? -1 : 1;
+      // 3. À égalité de date : priorité
+      var pOrder = { Urgente: 0, Haute: 1, Moyenne: 2, Basse: 3 };
       var pa = pOrder[a.priorite] !== undefined ? pOrder[a.priorite] : 4;
       var pb = pOrder[b.priorite] !== undefined ? pOrder[b.priorite] : 4;
       return pa - pb;
