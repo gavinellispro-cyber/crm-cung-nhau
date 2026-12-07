@@ -375,7 +375,7 @@ function Dashboard(props) {
         </button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -3955,8 +3955,26 @@ function TachesWidget(props) {
     return { id: "evttask_" + t.id, _isEvtTask: true, _originalId: t.id, titre: t.titre, description: evt ? ("📅 " + evt.titre) : "", priorite: t.priorite || "Moyenne", date_echeance: t.date_echeance || (evt && evt.date_debut ? evt.date_debut.split("T")[0] : null), _evtNom: evt ? evt.titre : "", statut: t.statut };
   });
 
-  // Emails non lus → tâches virtuelles
-  var emailTasks = emails.filter(function(e) { return !e.lu; }).map(function(e) {
+  // Emails non lus → tâches virtuelles (filtrés : pas de spam/factures/auto, pas avant le 15 nov 2026)
+  var EMAIL_CUTOFF = "2026-11-15";
+  var spamSendersWidget = ["mailer-daemon","noreply","no-reply","notifications@","support@greensm","payments-noreply","postmaster@","drive-shares-dm-noreply","donotreply","do-not-reply","auto-confirm","auto-reply"];
+  var factureSendersWidget = ["einvoice","kiemtrahoadon","meinvoice","easyinvoice","crafthouse","mmvietnam","payments-noreply","giavinhdanang"];
+  var factureKeywordsWidget = ["hóa đơn","hoa don","invoice","m-invoice","tb: xuất hóa đơn","xuất hóa đơn"];
+  function isEmailTask(e) {
+    if (e.lu) return false;
+    // Filtrer les emails antérieurs au 15 novembre 2026
+    var dateStr = e.date_reception ? e.date_reception.split("T")[0] : null;
+    if (!dateStr || dateStr < EMAIL_CUTOFF) return false;
+    // Filtrer spam / auto
+    var sender = (e.de || "").toLowerCase();
+    for (var i = 0; i < spamSendersWidget.length; i++) { if (sender.includes(spamSendersWidget[i])) return false; }
+    // Filtrer factures
+    for (var j = 0; j < factureSendersWidget.length; j++) { if (sender.includes(factureSendersWidget[j])) return false; }
+    var subj = (e.sujet || "").toLowerCase();
+    for (var k = 0; k < factureKeywordsWidget.length; k++) { if (subj.includes(factureKeywordsWidget[k])) return false; }
+    return true;
+  }
+  var emailTasks = emails.filter(isEmailTask).map(function(e) {
     var part = e.partenaire_id ? partenaires.find(function(p) { return p.id === e.partenaire_id; }) : null;
     var dateEmail = e.date_reception ? e.date_reception.split("T")[0] : null;
     return {
