@@ -3689,13 +3689,14 @@ var PRIORITE_CONFIG = {
   Basse:   { color: "#888",    bg: "#88888822", icon: "⚪" },
 };
 
-var THEMES_RCN = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Impact social","Finance et conformité","Protection et assurances","Autre"];
+var THEMES_RCN = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"];
 
 // Auto-détection du thème par mots-clés dans le titre/description
 var THEME_KEYWORDS = [
   { theme: "Partenariats",           kw: ["sponsor","partenaire","partenariat","partnership","mécénat","donation","don ","accord","contrat","convention","fundrais"] },
   { theme: "Finance et conformité",  kw: ["facture","invoice","paiement","virement","budget","finance","compta","dépense","revenu","cotisation","frais","remboursement","trésor","audit","fiscal","tax","bilan"] },
   { theme: "Gouvernance",            kw: ["ag ","assemblée","réunion bureau","réunion conseil","statut","ca ","conseil d","vote","délibération","gouvernance","procès-verbal","pv ","rapport annuel"] },
+  { theme: "Administration",         kw: ["admin","administratif","administration","document","dossier","paperasse","démarche","formulaire","inscription","enregistrement","certificat","autorisation","permis","déclaration"] },
   { theme: "Programmes",             kw: ["académie","academy","entraînement","session","match","tournoi","compétition","programme","planning","stage","formation","joueur","enfant","geckos","école de rugby"] },
   { theme: "Coachs",                 kw: ["coach","entraineur","staff","bénévole","volunteer","recrutement coach"] },
   { theme: "Communication",          kw: ["email","mail","réseaux","instagram","facebook","post","newsletter","communiqué","presse","communication","message","whatsapp","appel"] },
@@ -3938,6 +3939,7 @@ function TaskCard(props) {
               "Coachs":                   { bg: "#185FA515", color: "#185FA5" },
               "Communication":            { bg: "#0EA5E915", color: "#0369A1" },
               "Impact social":            { bg: "#16A34A15", color: "#16A34A" },
+              "Administration":            { bg: "#F59E0B15", color: "#B45309" },
               "Protection et assurances": { bg: "#71717A15", color: "#52525B" },
               "Autre":                    { bg: "#e0e0e020", color: "#888" },
             };
