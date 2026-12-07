@@ -231,6 +231,8 @@ function Dashboard(props) {
 
   useEffect(function() {
     var todayStr = new Date().toISOString().split("T")[0];
+    // Sync Gmail en arrière-plan au chargement (capte les réponses envoyées depuis Gmail)
+    fetch("/api/gmail-sync", { method: "POST" }).catch(function() {});
     Promise.all([
       sbFetch("evenements", { select: "*" }),
       sbFetch("depenses", { select: "*" }),
@@ -375,7 +377,7 @@ function Dashboard(props) {
         </button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -3935,6 +3937,8 @@ function TachesWidget(props) {
   var onUpdateTache = props.onUpdateTache || function() {};
   var onPartenaireCreated = props.onPartenaireCreated || function() {};
   var onToggleEmail = props.onToggleEmail || function() {};
+  var onRefreshEmails = props.onRefreshEmails || null;
+  var refreshingS = useState(false); var refreshing = refreshingS[0]; var setRefreshing = refreshingS[1];
   var filterThemeState = useState("Tous"); var filterTheme = filterThemeState[0]; var setFilterTheme = filterThemeState[1];
   var filterPrioState = useState("Tous"); var filterPrio = filterPrioState[0]; var setFilterPrio = filterPrioState[1];
   var editTacheS = useState(null); var editTache = editTacheS[0]; var setEditTache = editTacheS[1];
@@ -4038,7 +4042,10 @@ function TachesWidget(props) {
           📋 Tâches à traiter
           {allItems.length > 0 && <span style={{ marginLeft: 8, background: "rgba(200,16,46,0.15)", color: "#C8102E", borderRadius: 20, padding: "2px 8px", fontSize: 12 }}>{allItems.length}</span>}
         </h3>
-        <button onClick={onAdd} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 500 }}>+ Nouvelle tâche</button>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {onRefreshEmails && <button onClick={function() { setRefreshing(true); onRefreshEmails(function() { setRefreshing(false); }); }} disabled={refreshing} title="Synchroniser les emails Gmail" style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #e0e0e0", background: "#fff", cursor: "pointer", fontSize: 14, color: refreshing ? "#aaa" : "#555" }}>{refreshing ? "⟳" : "🔄"}</button>}
+          <button onClick={onAdd} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 500 }}>+ Nouvelle tâche</button>
+        </div>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <select value={filterTheme} onChange={function(e) { setFilterTheme(e.target.value); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 12, background: filterTheme !== "Tous" ? "#185FA511" : "#fff", color: filterTheme !== "Tous" ? "#185FA5" : "#555", fontWeight: filterTheme !== "Tous" ? 700 : 400, cursor: "pointer" }}>
