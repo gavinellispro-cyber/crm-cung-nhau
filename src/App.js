@@ -412,7 +412,7 @@ function Dashboard(props) {
           );
         })()}
 
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -3731,12 +3731,161 @@ function parseTacheDesc(t) {
   try { var d = JSON.parse(t.description); return d && typeof d === "object" ? d : {}; } catch(e) { return {}; }
 }
 
+function buildTacheMeta(fields) {
+  // fields: { theme, interlocuteur, priorite_code, commentaires, suivi }
+  return JSON.stringify({
+    theme: fields.theme || null,
+    interlocuteur: fields.interlocuteur || null,
+    priorite_code: fields.priorite_code || null,
+    commentaires: fields.commentaires || null,
+    suivi: fields.suivi || null,
+  });
+}
+
+function TacheEditModal(props) {
+  var t = props.tache;
+  var partenaires = props.partenaires || [];
+  var onClose = props.onClose;
+  var onSave = props.onSave;
+  var onToggle = props.onToggle;
+  if (!t) return null;
+
+  var meta = parseTacheDesc(t);
+  var initForm = {
+    titre: t.titre || "",
+    theme: meta.theme || "",
+    interlocuteur: meta.interlocuteur || t._interlocuteur || "",
+    priorite: t.priorite || "Moyenne",
+    date_echeance: t.date_echeance || "",
+    assigne_a: t.assigne_a || "",
+    assigne_par: t.assigne_par || "",
+    partenaire_id: t.partenaire_id || "",
+    suivi: meta.suivi || "",
+    commentaires: meta.commentaires || "",
+  };
+  var fs = useState(initForm); var form = fs[0]; var setForm = fs[1];
+  var partSearchS = useState(partenaires.find(function(p) { return p.id === initForm.partenaire_id; }) ? (partenaires.find(function(p) { return p.id === initForm.partenaire_id; }).nom) : "");
+  var partSearch = partSearchS[0]; var setPartSearch = partSearchS[1];
+  var showDropS = useState(false); var showDrop = showDropS[0]; var setShowDrop = showDropS[1];
+  var savingS = useState(false); var saving = savingS[0]; var setSaving = savingS[1];
+
+  function set(k, v) { setForm(function(prev) { return Object.assign({}, prev, { [k]: v }); }); }
+
+  var filteredParts = partenaires.filter(function(p) {
+    return partSearch.length >= 2 && p.nom.toLowerCase().indexOf(partSearch.toLowerCase()) !== -1;
+  });
+
+  function handleSave() {
+    setSaving(true);
+    var newMeta = buildTacheMeta({
+      theme: form.theme,
+      interlocuteur: form.interlocuteur,
+      priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[form.priorite] || "P2",
+      commentaires: form.commentaires,
+      suivi: form.suivi,
+    });
+    var payload = {
+      titre: form.titre,
+      description: newMeta,
+      priorite: form.priorite,
+      date_echeance: form.date_echeance || null,
+      assigne_a: form.assigne_a || null,
+      assigne_par: form.assigne_par || null,
+      partenaire_id: form.partenaire_id || null,
+    };
+    sbUpdate("taches", t.id, payload).then(function() {
+      setSaving(false);
+      onSave(Object.assign({}, t, payload, { description: newMeta }));
+      onClose();
+    }).catch(function(e) { setSaving(false); alert(e.message); });
+  }
+
+  var pColor = { Urgente:"#A32D2D", Haute:"#BA7517", Moyenne:"#185FA5", Basse:"#888" }[form.priorite] || "#888";
+  var today = new Date().toISOString().split("T")[0];
+  var isLate = form.date_echeance && form.date_echeance < today;
+
+  return (
+    <Modal open={true} onClose={onClose} title={"✏️ Modifier la tâche"}>
+      <Field label="Titre *">
+        <input style={inp} value={form.titre} onChange={function(e) { set("titre", e.target.value); }} />
+      </Field>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Field label="Thème">
+          <select style={sel} value={form.theme} onChange={function(e) { set("theme", e.target.value); }}>
+            <option value="">— Sélectionner —</option>
+            {THEMES_RCN.map(function(th) { return <option key={th} value={th}>{th}</option>; })}
+          </select>
+        </Field>
+        <Field label="Interlocuteur">
+          <input style={inp} value={form.interlocuteur} onChange={function(e) { set("interlocuteur", e.target.value); }} placeholder="Ex: SIAMP, Andros, Board…" />
+        </Field>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Field label="Priorité">
+          <select style={Object.assign({}, sel, { color: pColor, fontWeight: 600 })} value={form.priorite} onChange={function(e) { set("priorite", e.target.value); }}>
+            <option value="Haute">P1 — Haute (2 semaines)</option>
+            <option value="Moyenne">P2 — Moyenne (6 semaines)</option>
+            <option value="Basse">P3 — Basse (T1 2027)</option>
+            <option value="Urgente">🚨 Urgente</option>
+          </select>
+        </Field>
+        <Field label={isLate ? "⚠️ Échéance (dépassée)" : "Échéance"}>
+          <input type="date" style={Object.assign({}, inp, isLate ? { borderColor: "#E24B4A", color: "#E24B4A" } : {})} value={form.date_echeance} onChange={function(e) { set("date_echeance", e.target.value); }} />
+        </Field>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Field label="Assigné par">
+          <select style={sel} value={form.assigne_par} onChange={function(e) { set("assigne_par", e.target.value); }}>
+            <option value="">—</option>
+            {MEMBRES.map(function(m) { return <option key={m}>{m}</option>; })}
+          </select>
+        </Field>
+        <Field label="Assigné à">
+          <select style={sel} value={form.assigne_a} onChange={function(e) { set("assigne_a", e.target.value); }}>
+            <option value="">—</option>
+            {MEMBRES.map(function(m) { return <option key={m}>{m}</option>; })}
+          </select>
+        </Field>
+      </div>
+      <Field label="Partenaire lié">
+        <div style={{ position: "relative" }}>
+          <input style={inp} value={partSearch} placeholder="Tapez les premières lettres…" onChange={function(e) { setPartSearch(e.target.value); set("partenaire_id", ""); setShowDrop(true); }} onFocus={function() { setShowDrop(true); }} />
+          {form.partenaire_id && <div style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", cursor: "pointer", color: "#aaa", fontSize: 16 }} onClick={function() { set("partenaire_id", ""); setPartSearch(""); }}>×</div>}
+          {showDrop && partSearch.length >= 2 && (
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, background: "#fff", border: "1px solid #e0e0e0", borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,0.1)", zIndex: 100, maxHeight: 180, overflowY: "auto" }}>
+              {filteredParts.length === 0
+                ? <div style={{ padding: "10px 14px", fontSize: 13, color: "#888" }}>Aucun résultat</div>
+                : filteredParts.map(function(p) { return (
+                    <div key={p.id} onClick={function() { set("partenaire_id", p.id); setPartSearch(p.nom); setShowDrop(false); }} style={{ padding: "9px 14px", cursor: "pointer", fontSize: 13, borderBottom: "1px solid #f0f0f0" }} onMouseEnter={function(e){e.currentTarget.style.background="#f8f8f8";}} onMouseLeave={function(e){e.currentTarget.style.background="";}}>
+                      <span style={{ fontWeight: 500 }}>{p.nom}</span>
+                      <span style={{ color: "#aaa", marginLeft: 8, fontSize: 11 }}>{p.type}</span>
+                    </div>
+                  ); })}
+            </div>
+          )}
+        </div>
+      </Field>
+      <Field label="📝 Suivi / Notes">
+        <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 72, fontFamily: "inherit" })} value={form.suivi} onChange={function(e) { set("suivi", e.target.value); }} placeholder="Résultat de la dernière action, prochaine étape, blocage…" />
+      </Field>
+      <div style={{ display: "flex", gap: 10, justifyContent: "space-between", marginTop: 12 }}>
+        <button onClick={function() { if (window.confirm("Marquer cette tâche comme terminée ?")) { onToggle(t); onClose(); } }} style={{ padding: "8px 14px", borderRadius: 8, border: "2px solid #1D9E75", background: "#fff", color: "#1D9E75", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>✅ Marquer terminée</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={onClose} style={btnS}>Annuler</button>
+          <button onClick={handleSave} disabled={saving || !form.titre} style={Object.assign({}, btnP, { opacity: (saving || !form.titre) ? 0.5 : 1 })}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function TachesWidget(props) {
   var taches = props.taches || [];
   var partenaires = props.partenaires || [];
   var actions = props.actions || [];
   var tachesEvt = props.tachesEvt || [];
   var evenements = props.evenements || [];
+  var emails = props.emails || [];
   var onAdd = props.onAdd;
   var onToggle = props.onToggle;
   var onToggleAction = props.onToggleAction || function() {};
@@ -3744,8 +3893,10 @@ function TachesWidget(props) {
   var setTab = props.setTab || function() {};
   var onOpenFiche = props.onOpenFiche || function() {};
   var onOpenEvt = props.onOpenEvt || function() {};
+  var onUpdateTache = props.onUpdateTache || function() {};
   var filterThemeState = useState("Tous"); var filterTheme = filterThemeState[0]; var setFilterTheme = filterThemeState[1];
   var filterPrioState = useState("Tous"); var filterPrio = filterPrioState[0]; var setFilterPrio = filterPrioState[1];
+  var editTacheS = useState(null); var editTache = editTacheS[0]; var setEditTache = editTacheS[1];
 
   var PRIORITE_ACTION = { "Visite terrain": "Haute", "RDV": "Haute", "Appel": "Moyenne", "Email": "Moyenne", "Autre": "Basse" };
 
@@ -3759,14 +3910,36 @@ function TachesWidget(props) {
     return { id: "evttask_" + t.id, _isEvtTask: true, _originalId: t.id, titre: t.titre, description: evt ? ("📅 " + evt.titre) : "", priorite: t.priorite || "Moyenne", date_echeance: t.date_echeance || (evt && evt.date_debut ? evt.date_debut.split("T")[0] : null), _evtNom: evt ? evt.titre : "", statut: t.statut };
   });
 
+  // Emails non lus → tâches virtuelles
+  var emailTasks = emails.filter(function(e) { return !e.lu; }).map(function(e) {
+    var part = e.partenaire_id ? partenaires.find(function(p) { return p.id === e.partenaire_id; }) : null;
+    var dateEmail = e.date_reception ? e.date_reception.split("T")[0] : null;
+    return {
+      id: "email_" + e.id, _isEmail: true, _originalId: e.id,
+      titre: "📧 " + (e.sujet || "(sans objet)"),
+      description: "De : " + (e.de || "?"),
+      priorite: e.importance === "haute" ? "Haute" : "Moyenne",
+      date_echeance: dateEmail,
+      partenaire_id: e.partenaire_id || null,
+      _partNom: part ? part.nom : null,
+      statut: "A faire",
+      _theme: "Communication",
+      _interlocuteur: e.de || null,
+      _priorite_code: e.importance === "haute" ? "P1" : "P2",
+      _commentaires: null,
+    };
+  });
+
   var allItems = taches.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; })
     .concat(actionsTasks)
-    .concat(evtTasks.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; }));
+    .concat(evtTasks.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; }))
+    .concat(emailTasks);
 
-  // Enrich with parsed JSON meta
+  // Enrich taches with parsed JSON meta (non-email items)
   allItems = allItems.map(function(t) {
+    if (t._isEmail || t._isAction || t._isEvtTask) return t;
     var meta = parseTacheDesc(t);
-    return Object.assign({}, t, { _theme: meta.theme || null, _interlocuteur: meta.interlocuteur || null, _priorite_code: meta.priorite_code || null, _commentaires: meta.commentaires || null });
+    return Object.assign({}, t, { _theme: meta.theme || null, _interlocuteur: meta.interlocuteur || null, _priorite_code: meta.priorite_code || null, _commentaires: meta.commentaires || null, _suivi: meta.suivi || null });
   });
 
   // Apply filters
@@ -3800,38 +3973,41 @@ function TachesWidget(props) {
     var cfg = PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne;
     var isLate = t.date_echeance && t.date_echeance < today;
     var part = t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null;
-    var evt = t._isEvtTask ? evenements.find(function(e) { return e.id === t.evenement_id; }) : null;
 
+    // Clic sur la carte : ouvre la modal d'édition pour les tâches réelles ; pour les emails ouvre la fiche partenaire si dispo
     function handleCardClick() {
-      if (t.partenaire_id) {
-        onOpenFiche(t.partenaire_id);
-      } else if (t._isEvtTask && evt) {
-        onOpenEvt(evt.id);
+      if (t._isEmail) {
+        if (t.partenaire_id) onOpenFiche(t.partenaire_id);
+        return;
       }
+      if (t._isAction || t._isEvtTask) return;
+      setEditTache(t);
     }
 
-    var isClickable = !!(t.partenaire_id || (t._isEvtTask && evt));
+    var isClickable = !t._isAction && !t._isEvtTask;
 
     return (
-      <div onClick={isClickable ? handleCardClick : undefined} style={{ background: "#fff", border: "1px solid " + (isLate ? "#E24B4A44" : "#e8e8e8"), borderLeft: "3px solid " + cfg.color, borderRadius: 8, padding: "10px 12px", display: "flex", gap: 10, alignItems: "flex-start", cursor: isClickable ? "pointer" : "default", transition: "box-shadow .15s" }}
+      <div onClick={handleCardClick} style={{ background: "#fff", border: "1px solid " + (isLate ? "#E24B4A44" : "#e8e8e8"), borderLeft: "3px solid " + cfg.color, borderRadius: 8, padding: "10px 12px", display: "flex", gap: 10, alignItems: "flex-start", cursor: isClickable ? "pointer" : "default", transition: "box-shadow .15s" }}
         onMouseEnter={isClickable ? function(e) { e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,0,0,0.1)"; } : undefined}
         onMouseLeave={isClickable ? function(e) { e.currentTarget.style.boxShadow = "none"; } : undefined}>
-        <div onClick={function(e) { e.stopPropagation(); if (t._isAction) onToggleAction({id: t._originalId}); else if (t._isEvtTask) onToggleEvtTask({id: t._originalId}); else onToggle(t); }} style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 2 }} />
+        <div onClick={function(e) { e.stopPropagation(); if (t._isAction) onToggleAction({id: t._originalId}); else if (t._isEvtTask) onToggleEvtTask({id: t._originalId}); else if (!t._isEmail) onToggle(t); }} style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 2 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", lineHeight: 1.3, wordBreak: "break-word" }}>
             {t.titre}
-            {isClickable && <span style={{ fontSize: 10, color: "#aaa", marginLeft: 6 }}>↗</span>}
+            {isClickable && !t._isEmail && <span style={{ fontSize: 10, color: "#aaa", marginLeft: 6 }}>✏️</span>}
           </div>
           {t._interlocuteur && <div style={{ fontSize: 11, color: "#666", marginTop: 2, fontStyle: "italic" }}>👤 {t._interlocuteur}</div>}
           {!t._interlocuteur && t.description && !t.description.startsWith("{") && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</div>}
+          {t._suivi && <div style={{ fontSize: 11, color: "#1D9E75", marginTop: 3, background: "#1D9E7511", borderRadius: 4, padding: "2px 6px", display: "inline-block" }}>📝 {t._suivi.length > 60 ? t._suivi.substring(0, 60) + "…" : t._suivi}</div>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5 }}>
             {t._theme && <span style={{ fontSize: 10, background: "#185FA511", color: "#185FA5", borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>{t._theme}</span>}
             {t._priorite_code && <span style={{ fontSize: 10, background: cfg.bg, color: cfg.color, borderRadius: 10, padding: "1px 7px", fontWeight: 700, border: "1px solid " + cfg.color + "44" }}>{t._priorite_code}</span>}
             {t.date_echeance && <span style={{ fontSize: 11, color: isLate ? "#E24B4A" : "#888" }}>📅 {t.date_echeance}{isLate ? " ⚠️" : ""}</span>}
             {t.assigne_a && <span style={{ fontSize: 11, color: "#C8102E", fontWeight: 500 }}>→ {t.assigne_a}</span>}
-            {(part || t._partNom || t.partenaire_nom_temp) && <span style={{ fontSize: 11, color: "#1D9E75", fontWeight: 600 }}>🏢 {part ? part.nom : (t._partNom || t.partenaire_nom_temp)}</span>}
+            {(part || t._partNom || t.partenaire_nom_temp) && <span onClick={function(e) { e.stopPropagation(); if (part) onOpenFiche(part.id); }} style={{ fontSize: 11, color: "#1D9E75", fontWeight: 600, cursor: part ? "pointer" : "default" }}>🏢 {part ? part.nom : (t._partNom || t.partenaire_nom_temp)}</span>}
             {t._isAction && <span style={{ fontSize: 10, background: "#BA751722", color: "#BA7517", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>Action partenaire</span>}
             {t._isEvtTask && <span style={{ fontSize: 10, background: "#9B1C1C22", color: "#9B1C1C", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📅 {t._evtNom}</span>}
+            {t._isEmail && <span style={{ fontSize: 10, background: "#6B21A822", color: "#6B21A8", borderRadius: 10, padding: "1px 6px", fontWeight: 600 }}>📧 Email non lu</span>}
           </div>
         </div>
       </div>
@@ -3882,6 +4058,15 @@ function TachesWidget(props) {
             );
           })}
         </div>
+      )}
+      {editTache && (
+        <TacheEditModal
+          tache={editTache}
+          partenaires={partenaires}
+          onClose={function() { setEditTache(null); }}
+          onSave={function(updated) { onUpdateTache(updated); setEditTache(null); }}
+          onToggle={function(t) { onToggle(t); }}
+        />
       )}
     </div>
   );
@@ -3962,7 +4147,7 @@ function Taches(props) {
         <button onClick={function() { setModal(true); }} style={btnA}>+ Nouvelle tâche</button>
       </div>
 
-      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} />
+      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} onUpdateTache={function(updated) { setData(data.map(function(t) { return t.id === updated.id ? updated : t; })); }} />
 
       {terminees.length > 0 && (
         <div style={{ marginTop: 8 }}>
