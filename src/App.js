@@ -4297,9 +4297,13 @@ function TaskCard(props) {
   var setNewPartFromEmail = props.setNewPartFromEmail || function() {};
   var setNewPartForm = props.setNewPartForm || function() {};
   var partenaires = props.partenaires || [];
+  var onOpenEmailDetail = props.onOpenEmailDetail || null;
 
   function handleCardClick() {
     if (t._isEmail) {
+      // Ouvrir le modal de détail email en priorité
+      if (onOpenEmailDetail) { onOpenEmailDetail(t); return; }
+      // Fallback ancien comportement
       if (t.partenaire_id && partenaires.find(function(p) { return p.id === t.partenaire_id; })) {
         onOpenFiche(t.partenaire_id); return;
       }
@@ -4326,7 +4330,7 @@ function TaskCard(props) {
     if (onToggle) { onToggle(t); } else { console.error("[toggle] onToggle undefined!"); }
   }
 
-  var isClickable = !t._isAction && !t._isEvtTask;
+  var isClickable = !t._isAction && !t._isEvtTask; // emails aussi cliquables (détail modal)
 
   return (
     <div onClick={handleCardClick} style={{ background: "#fff", border: "1px solid " + (isLate ? "#E24B4A44" : "#e8e8e8"), borderLeft: "3px solid " + cfg.color, borderRadius: 8, padding: "10px 12px", display: "flex", gap: 10, alignItems: "flex-start", cursor: isClickable ? "pointer" : "default", transition: "box-shadow .15s" }}
@@ -4341,6 +4345,7 @@ function TaskCard(props) {
         <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", lineHeight: 1.3, wordBreak: "break-word" }}>
           {t.titre}
           {isClickable && !t._isEmail && <span style={{ fontSize: 10, color: "#aaa", marginLeft: 6 }}>✏️</span>}
+          {t._isEmail && <span style={{ fontSize: 10, color: "#6B21A8", marginLeft: 6 }}>👁 voir</span>}
         </div>
         {t._interlocuteur && <div style={{ fontSize: 11, color: "#666", marginTop: 2, fontStyle: "italic" }}>👤 {t._interlocuteur}</div>}
         {!t._interlocuteur && t.description && !t.description.startsWith("{") && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</div>}
@@ -4375,6 +4380,177 @@ function TaskCard(props) {
   );
 }
 
+// ── EMAIL DETAIL MODAL ────────────────────────────────────────
+function EmailDetailModal(props) {
+  var emailTask = props.emailTask; // objet _isEmail (titre, _originalId, _interlocuteur, partenaire_id, date_echeance…)
+  var partenaires = props.partenaires || [];
+  var onClose = props.onClose;
+  var onToggleEmail = props.onToggleEmail || function() {};
+  var onOpenFiche = props.onOpenFiche || function() {};
+  var onCreateTacheSuivi = props.onCreateTacheSuivi || function() {};
+
+  var emailS = useState(null); var email = emailS[0]; var setEmail = emailS[1];
+  var loadingS = useState(true); var loading = loadingS[0]; var setLoading = loadingS[1];
+  var replyOpenS = useState(false); var replyOpen = replyOpenS[0]; var setReplyOpen = replyOpenS[1];
+  var replyTextS = useState(""); var replyText = replyTextS[0]; var setReplyText = replyTextS[1];
+  var sendingS = useState(false); var sending = sendingS[0]; var setSending = sendingS[1];
+  var suiviOpenS = useState(false); var suiviOpen = suiviOpenS[0]; var setSuiviOpen = suiviOpenS[1];
+  var suiviTitreS = useState(""); var suiviTitre = suiviTitreS[0]; var setSuiviTitre = suiviTitreS[1];
+  var suiviDateS = useState(""); var suiviDate = suiviDateS[0]; var setSuiviDate = suiviDateS[1];
+
+  useEffect(function() {
+    if (!emailTask || !emailTask._originalId) return;
+    setLoading(true);
+    sbFetch("emails", { select: "*", filter: "id=eq." + emailTask._originalId })
+      .then(function(rows) { setEmail(rows && rows[0] ? rows[0] : null); setLoading(false); })
+      .catch(function() { setLoading(false); });
+  }, [emailTask && emailTask._originalId]);
+
+  if (!emailTask) return null;
+
+  var part = email && email.partenaire_id ? partenaires.find(function(p) { return p.id === email.partenaire_id; }) : null;
+  if (!part && emailTask.partenaire_id) part = partenaires.find(function(p) { return p.id === emailTask.partenaire_id; });
+
+  function formatDateLong(str) {
+    if (!str) return "—";
+    return new Date(str).toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function handleMarkRead() {
+    onToggleEmail(emailTask._originalId);
+    onClose();
+  }
+
+  function handleSendReply() {
+    if (!replyText.trim()) return;
+    setSending(true);
+    var to = email ? (email.de || "") : (emailTask._interlocuteur || "");
+    var emailMatch = to.match(/<([^>]+)>/);
+    var toAddress = emailMatch ? emailMatch[1] : to.trim();
+    var subject = "Re: " + (email ? (email.sujet || "") : emailTask.titre.replace(/^📧 /, ""));
+    fetch("/api/gmail-send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to: toAddress, subject: subject, body: replyText })
+    }).then(function(r) { return r.json(); }).then(function() {
+      setSending(false);
+      setReplyOpen(false);
+      setReplyText("");
+      alert("✅ Réponse envoyée !");
+    }).catch(function(err) {
+      setSending(false);
+      alert("Erreur envoi : " + (err.message || err));
+    });
+  }
+
+  function handleCreateSuivi() {
+    if (!suiviTitre.trim()) return;
+    var emailDe = email ? (email.de || "") : (emailTask._interlocuteur || "");
+    var payload = {
+      titre: suiviTitre,
+      description: JSON.stringify({ interlocuteur: emailDe, suivi: "Suivi suite à email : " + (email ? (email.sujet || "") : emailTask.titre.replace(/^📧 /, "")) }),
+      statut: "A faire",
+      priorite: "Haute",
+      date_echeance: suiviDate || null,
+      partenaire_id: (part ? part.id : null) || null,
+    };
+    onCreateTacheSuivi(payload);
+    setSuiviOpen(false);
+    setSuiviTitre("");
+    setSuiviDate("");
+  }
+
+  var corpsHTML = email ? (email.corps_html || null) : null;
+  var corpsText = email ? (email.corps || "(corps vide)") : null;
+
+  var inp = { width: "100%", padding: "8px 10px", border: "1px solid #ddd", borderRadius: 7, fontSize: 13, boxSizing: "border-box", outline: "none" };
+
+  return React.createElement(Modal, { open: true, onClose: onClose, title: "📧 Détail email" },
+    loading
+      ? React.createElement("div", { style: { textAlign: "center", padding: 40, color: "#888" } }, "Chargement…")
+      : React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
+          // ── Infos header
+          React.createElement("div", { style: { background: "#f8f8f8", borderRadius: 10, padding: "14px 16px" } },
+            React.createElement("div", { style: { fontSize: 16, fontWeight: 700, color: "#1a1a1a", marginBottom: 10, lineHeight: 1.4 } },
+              email ? (email.sujet || "(sans objet)") : emailTask.titre.replace(/^📧 /, "")
+            ),
+            React.createElement("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr", gap: "5px 14px", fontSize: 13 } },
+              React.createElement("span", { style: { color: "#888", fontWeight: 600 } }, "De :"),
+              React.createElement("span", { style: { color: "#1a1a1a" } }, (email ? email.de : emailTask._interlocuteur) || "—"),
+              React.createElement("span", { style: { color: "#888", fontWeight: 600 } }, "Date :"),
+              React.createElement("span", { style: { color: "#1a1a1a" } }, formatDateLong(email ? email.date_reception : emailTask.date_echeance)),
+              part && React.createElement(React.Fragment, null,
+                React.createElement("span", { style: { color: "#888", fontWeight: 600 } }, "Partenaire :"),
+                React.createElement("span", null,
+                  React.createElement("button", {
+                    onClick: function() { onOpenFiche(part.id); onClose(); },
+                    style: { background: "none", border: "none", color: "#C8102E", cursor: "pointer", fontWeight: 600, fontSize: 13, padding: 0, textDecoration: "underline" }
+                  }, "🏢 " + part.nom)
+                )
+              )
+            )
+          ),
+          // ── Corps
+          React.createElement("div", { style: { background: "#fff", border: "1px solid #e8e8e8", borderRadius: 10, padding: 16, maxHeight: 320, overflowY: "auto" } },
+            React.createElement("div", { style: { fontSize: 12, color: "#888", marginBottom: 8, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5 } }, "Contenu"),
+            corpsHTML
+              ? React.createElement("div", { dangerouslySetInnerHTML: { __html: corpsHTML }, style: { fontSize: 13, lineHeight: 1.7, color: "#333" } })
+              : React.createElement("div", { style: { fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap", color: "#333", fontFamily: "inherit" } }, corpsText)
+          ),
+          // ── Zone réponse
+          replyOpen && React.createElement("div", { style: { background: "#f8f8f8", borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 8 } },
+            React.createElement("div", { style: { fontSize: 12, color: "#555", fontWeight: 600 } },
+              "Répondre à : ", React.createElement("span", { style: { fontWeight: 400, color: "#1a1a1a" } },
+                (function() { var to = email ? (email.de || "") : (emailTask._interlocuteur || ""); var m = to.match(/<([^>]+)>/); return m ? m[1] : to; })()
+              )
+            ),
+            React.createElement("textarea", {
+              value: replyText,
+              onChange: function(e) { setReplyText(e.target.value); },
+              rows: 5,
+              style: Object.assign({}, inp, { resize: "vertical", fontFamily: "inherit" }),
+              placeholder: "Votre réponse…"
+            }),
+            React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
+              React.createElement("button", { onClick: function() { setReplyOpen(false); setReplyText(""); }, style: { padding: "7px 14px", background: "#f0f0f0", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13 } }, "Annuler"),
+              React.createElement("button", { onClick: handleSendReply, disabled: sending || !replyText.trim(), style: { padding: "7px 16px", background: "#C8102E", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13, fontWeight: 600, opacity: (sending || !replyText.trim()) ? 0.6 : 1 } },
+                sending ? "Envoi…" : "✈️ Envoyer"
+              )
+            )
+          ),
+          // ── Zone tâche de suivi
+          suiviOpen && React.createElement("div", { style: { background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 8 } },
+            React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: "#1D9E75" } }, "📋 Créer une tâche de suivi"),
+            React.createElement("input", { value: suiviTitre, onChange: function(e) { setSuiviTitre(e.target.value); }, placeholder: "Titre de la tâche…", style: inp }),
+            React.createElement("input", { type: "date", value: suiviDate, onChange: function(e) { setSuiviDate(e.target.value); }, style: inp }),
+            React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
+              React.createElement("button", { onClick: function() { setSuiviOpen(false); }, style: { padding: "7px 14px", background: "#f0f0f0", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13 } }, "Annuler"),
+              React.createElement("button", { onClick: handleCreateSuivi, disabled: !suiviTitre.trim(), style: { padding: "7px 16px", background: "#1D9E75", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13, fontWeight: 600, opacity: !suiviTitre.trim() ? 0.6 : 1 } }, "✅ Créer")
+            )
+          ),
+          // ── Boutons d'actions
+          React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, paddingTop: 4 } },
+            React.createElement("button", {
+              onClick: function() { setReplyOpen(!replyOpen); setSuiviOpen(false); },
+              style: { padding: "8px 16px", background: replyOpen ? "#1a1a1a" : "#f0f0f0", color: replyOpen ? "#fff" : "#1a1a1a", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
+            }, "✈️ Répondre"),
+            React.createElement("button", {
+              onClick: function() { setSuiviOpen(!suiviOpen); setReplyOpen(false); },
+              style: { padding: "8px 16px", background: suiviOpen ? "#1D9E75" : "#f0fff4", color: suiviOpen ? "#fff" : "#1D9E75", border: "1px solid #1D9E7540", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
+            }, "📋 Tâche de suivi"),
+            part && React.createElement("button", {
+              onClick: function() { onOpenFiche(part.id); onClose(); },
+              style: { padding: "8px 16px", background: "#fef2f2", color: "#C8102E", border: "1px solid #C8102E40", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }
+            }, "🏢 Voir fiche " + part.nom),
+            React.createElement("button", {
+              onClick: handleMarkRead,
+              style: { padding: "8px 16px", background: "#f0f0f0", color: "#555", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600, marginLeft: "auto" }
+            }, "✅ Marquer traité")
+          )
+        )
+  );
+}
+
 function TachesWidget(props) {
   var taches = props.taches || [];
   var partenaires = props.partenaires || [];
@@ -4401,6 +4577,8 @@ function TachesWidget(props) {
   var newPartEmailS = useState(null); var newPartFromEmail = newPartEmailS[0]; var setNewPartFromEmail = newPartEmailS[1];
   var newPartFormS = useState({}); var newPartForm = newPartFormS[0]; var setNewPartForm = newPartFormS[1];
   var newPartSavingS = useState(false); var newPartSaving = newPartSavingS[0]; var setNewPartSaving = newPartSavingS[1];
+  // Modal détail email
+  var emailDetailS = useState(null); var emailDetailTask = emailDetailS[0]; var setEmailDetailTask = emailDetailS[1];
 
   var PRIORITE_ACTION = { "Visite terrain": "Haute", "RDV": "Haute", "Appel": "Moyenne", "Email": "Moyenne", "Autre": "Basse" };
 
@@ -4549,7 +4727,7 @@ function TachesWidget(props) {
                 <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
                   {col.items.length === 0
                     ? <div style={{ fontSize: 12, color: "#ccc", textAlign: "center", padding: "10px 0" }}>—</div>
-                    : col.items.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onToggleEmail={onToggleEmail} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} />; })
+                    : col.items.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onToggleEmail={onToggleEmail} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} onOpenEmailDetail={setEmailDetailTask} />; })
                   }
                 </div>
               </div>
@@ -4564,6 +4742,27 @@ function TachesWidget(props) {
           onClose={function() { setEditTache(null); }}
           onSave={function(updated) { onUpdateTache(updated); setEditTache(null); }}
           onToggle={function(t) { onToggle(t); }}
+        />
+      )}
+
+      {/* ── MODAL DÉTAIL EMAIL ── */}
+      {emailDetailTask && (
+        <EmailDetailModal
+          emailTask={emailDetailTask}
+          partenaires={partenaires}
+          onClose={function() { setEmailDetailTask(null); }}
+          onToggleEmail={function(id) { onToggleEmail(id); setEmailDetailTask(null); }}
+          onOpenFiche={onOpenFiche}
+          onCreateTacheSuivi={function(payload) {
+            sbInsert("taches", payload)
+              .then(function(rows) {
+                var newT = rows && rows[0];
+                if (newT) onUpdateTache(newT);
+                setEmailDetailTask(null);
+                alert("✅ Tâche de suivi créée !");
+              })
+              .catch(function(err) { alert("Erreur : " + err.message); });
+          }}
         />
       )}
 
