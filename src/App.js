@@ -362,57 +362,7 @@ function Dashboard(props) {
         </button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        {/* ── EMAILS À TRAITER ── */}
-        {(function() {
-          var allEmails = data.emails || [];
-          var now48 = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
-          var PROMO_KW = ["newsletter","noreply","no-reply","unsubscribe","promotion","marketing","promo","offre","deal","sale","discount","publicite","donotreply","do-not-reply","notification","automatic","automatique"];
-          function isPromo(e) { var f = (e.de||"").toLowerCase(); var s = (e.sujet||"").toLowerCase(); return PROMO_KW.some(function(k){return f.indexOf(k)>=0||s.indexOf(k)>=0;}); }
-          var emailsATraiter = allEmails.filter(function(e) {
-            if (isPromo(e)) return false;
-            return !e.lu || (e.date_reception && e.date_reception < now48) || e.importance === "urgent" || e.importance === "important";
-          });
-          if (emailsATraiter.length === 0) return null;
-          return (
-            <div>
-              <SectionTitle>📧 Emails à traiter ({emailsATraiter.length})</SectionTitle>
-              <div style={{ background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, overflow: "hidden" }}>
-                {emailsATraiter.slice(0, 8).map(function(email, idx) {
-                  var dateStr = email.date_reception ? new Date(email.date_reception).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-                  var fromName = email.de ? (email.de.split("<")[0].trim() || email.de) : "—";
-                  var isUrgent = email.importance === "urgent";
-                  var isImportant = email.importance === "important";
-                  var isNonLu = !email.lu;
-                  var isSansRep = email.date_reception && email.date_reception < now48 && email.lu;
-                  return (
-                    <div key={email.id} onClick={function() { setTab("emails"); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", borderBottom: idx < Math.min(emailsATraiter.length, 8) - 1 ? "1px solid #f4f4f4" : "none", cursor: "pointer", background: isNonLu ? "#fff8f8" : "#fff" }}
-                      onMouseEnter={function(e){e.currentTarget.style.background="#f9f9f9";}} onMouseLeave={function(e){e.currentTarget.style.background=isNonLu?"#fff8f8":"#fff";}}>
-                      <div style={{ width: 6, height: 6, borderRadius: "50%", background: isUrgent ? "#C8102E" : isImportant ? "#BA7517" : isNonLu ? "#185FA5" : "#ccc", flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                          <span style={{ fontSize: 13, fontWeight: isNonLu ? 700 : 500, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 180 }}>{fromName}</span>
-                          {isUrgent && <span style={{ fontSize: 10, background: "#C8102E", color: "#fff", borderRadius: 10, padding: "1px 6px", fontWeight: 700, flexShrink: 0 }}>🔴 Urgent</span>}
-                          {isImportant && !isUrgent && <span style={{ fontSize: 10, background: "#BA7517", color: "#fff", borderRadius: 10, padding: "1px 6px", fontWeight: 700, flexShrink: 0 }}>🟡 Important</span>}
-                          {isNonLu && !isUrgent && !isImportant && <span style={{ fontSize: 10, background: "#185FA511", color: "#185FA5", border: "1px solid #185FA533", borderRadius: 10, padding: "1px 6px", fontWeight: 700, flexShrink: 0 }}>Non lu</span>}
-                          {isSansRep && <span style={{ fontSize: 10, background: "#f4f4f4", color: "#888", borderRadius: 10, padding: "1px 6px", flexShrink: 0 }}>+48h sans réponse</span>}
-                        </div>
-                        <div style={{ fontSize: 12, color: "#aaa", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{email.sujet || "(sans objet)"}</div>
-                      </div>
-                      <div style={{ fontSize: 11, color: "#bbb", flexShrink: 0 }}>{dateStr}</div>
-                    </div>
-                  );
-                })}
-                {emailsATraiter.length > 8 && (
-                  <div onClick={function() { setTab("emails"); }} style={{ padding: "8px 16px", textAlign: "center", fontSize: 12, color: "#C8102E", cursor: "pointer", fontWeight: 600, background: "#f9f9f9" }}>
-                    + {emailsATraiter.length - 8} autres → Voir tous les emails
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -3894,9 +3844,14 @@ function TachesWidget(props) {
   var onOpenFiche = props.onOpenFiche || function() {};
   var onOpenEvt = props.onOpenEvt || function() {};
   var onUpdateTache = props.onUpdateTache || function() {};
+  var onPartenaireCreated = props.onPartenaireCreated || function() {};
   var filterThemeState = useState("Tous"); var filterTheme = filterThemeState[0]; var setFilterTheme = filterThemeState[1];
   var filterPrioState = useState("Tous"); var filterPrio = filterPrioState[0]; var setFilterPrio = filterPrioState[1];
   var editTacheS = useState(null); var editTache = editTacheS[0]; var setEditTache = editTacheS[1];
+  // Modal création rapide partenaire depuis email
+  var newPartEmailS = useState(null); var newPartFromEmail = newPartEmailS[0]; var setNewPartFromEmail = newPartEmailS[1];
+  var newPartFormS = useState({}); var newPartForm = newPartFormS[0]; var setNewPartForm = newPartFormS[1];
+  var newPartSavingS = useState(false); var newPartSaving = newPartSavingS[0]; var setNewPartSaving = newPartSavingS[1];
 
   var PRIORITE_ACTION = { "Visite terrain": "Haute", "RDV": "Haute", "Appel": "Moyenne", "Email": "Moyenne", "Autre": "Basse" };
 
@@ -3974,10 +3929,38 @@ function TachesWidget(props) {
     var isLate = t.date_echeance && t.date_echeance < today;
     var part = t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null;
 
-    // Clic sur la carte : ouvre la modal d'édition pour les tâches réelles ; pour les emails ouvre la fiche partenaire si dispo
+    // Clic sur la carte : ouvre la modal d'édition pour les tâches réelles ; pour les emails détecte le partenaire
     function handleCardClick() {
       if (t._isEmail) {
-        if (t.partenaire_id) onOpenFiche(t.partenaire_id);
+        // Si l'email est déjà lié à un partenaire connu, ouvrir sa fiche
+        if (t.partenaire_id && partenaires.find(function(p) { return p.id === t.partenaire_id; })) {
+          onOpenFiche(t.partenaire_id);
+          return;
+        }
+        // Sinon, essayer de trouver le partenaire par email de l'expéditeur
+        var fromRaw = t._interlocuteur || "";
+        var emailMatch = fromRaw.match(/<([^>]+)>/);
+        var fromEmail = emailMatch ? emailMatch[1].toLowerCase() : fromRaw.toLowerCase().trim();
+        var fromName = emailMatch ? fromRaw.split("<")[0].trim() : fromRaw;
+        // Chercher dans les partenaires par email de contact
+        var matchedPart = partenaires.find(function(p) {
+          return p.contact_email && p.contact_email.toLowerCase() === fromEmail;
+        });
+        if (matchedPart) {
+          onOpenFiche(matchedPart.id);
+        } else {
+          // Contact introuvable → proposer de le créer
+          setNewPartFromEmail(t);
+          setNewPartForm({
+            nom: fromName || fromEmail,
+            type: "Contact",
+            contact_nom: fromName || "",
+            contact_email: fromEmail || "",
+            contact_tel: "",
+            statut: "Actif",
+            notes: "Contact créé depuis email : " + (t.titre || ""),
+          });
+        }
         return;
       }
       if (t._isAction || t._isEvtTask) return;
@@ -4068,6 +4051,82 @@ function TachesWidget(props) {
           onToggle={function(t) { onToggle(t); }}
         />
       )}
+
+      {/* ── MODAL CRÉATION RAPIDE PARTENAIRE DEPUIS EMAIL ── */}
+      {newPartFromEmail && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 2200, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={function() { setNewPartFromEmail(null); }}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: 28, width: 420, maxWidth: "95vw", boxShadow: "0 8px 40px rgba(0,0,0,0.18)" }} onClick={function(e) { e.stopPropagation(); }}>
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: "#1a1a1a", marginBottom: 4 }}>👤 Contact introuvable</div>
+              <div style={{ fontSize: 13, color: "#888", background: "#fff8f8", border: "1px solid #C8102E22", borderRadius: 8, padding: "8px 12px" }}>
+                <strong style={{ color: "#C8102E" }}>{newPartForm.contact_email}</strong> n'est pas dans vos partenaires.<br/>
+                Voulez-vous créer cette fiche contact ?
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Nom / Organisation *</label>
+                <input value={newPartForm.nom || ""} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { nom: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }} />
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Nom du contact</label>
+                  <input value={newPartForm.contact_nom || ""} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { contact_nom: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Téléphone</label>
+                  <input value={newPartForm.contact_tel || ""} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { contact_tel: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }} />
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Email (pré-rempli)</label>
+                <input value={newPartForm.contact_email || ""} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { contact_email: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box", background: "#fafafa" }} />
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Type</label>
+                <select value={newPartForm.type || "Contact"} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { type: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }}>
+                  <option value="Contact">Contact</option>
+                  <option value="ONG">ONG</option>
+                  <option value="Entreprise">Entreprise</option>
+                  <option value="Institution">Institution</option>
+                  <option value="Fédération">Fédération</option>
+                  <option value="Autre">Autre</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Notes</label>
+                <textarea value={newPartForm.notes || ""} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { notes: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, resize: "vertical", minHeight: 60, boxSizing: "border-box" }} />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 10, marginTop: 20, justifyContent: "flex-end" }}>
+              <button onClick={function() { setNewPartFromEmail(null); }} style={{ padding: "9px 18px", borderRadius: 8, border: "1px solid #e0e0e0", background: "#fff", cursor: "pointer", fontSize: 13, color: "#666" }}>Annuler</button>
+              <button onClick={function() {
+                if (!newPartForm.nom || !newPartForm.nom.trim()) { alert("Le nom est requis"); return; }
+                setNewPartSaving(true);
+                var payload = {
+                  nom: newPartForm.nom.trim(),
+                  type: newPartForm.type || "Contact",
+                  contact_nom: newPartForm.contact_nom || "",
+                  contact_email: newPartForm.contact_email || "",
+                  contact_tel: newPartForm.contact_tel || "",
+                  statut: "Actif",
+                  notes: newPartForm.notes || "",
+                  montant_annuel: 0,
+                };
+                sbInsert("partenaires", payload).then(function(rows) {
+                  var newP = rows[0];
+                  setNewPartSaving(false);
+                  setNewPartFromEmail(null);
+                  onPartenaireCreated(newP);
+                  if (onOpenFiche) onOpenFiche(newP.id);
+                }).catch(function(err) { setNewPartSaving(false); alert("Erreur: " + (err.message || "Création impossible")); });
+              }} disabled={newPartSaving} style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "#1D9E75", color: "#fff", cursor: newPartSaving ? "not-allowed" : "pointer", fontSize: 13, fontWeight: 600, opacity: newPartSaving ? 0.7 : 1 }}>
+                {newPartSaving ? "Création..." : "✅ Créer ce contact"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -4147,7 +4206,7 @@ function Taches(props) {
         <button onClick={function() { setModal(true); }} style={btnA}>+ Nouvelle tâche</button>
       </div>
 
-      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} onUpdateTache={function(updated) { setData(data.map(function(t) { return t.id === updated.id ? updated : t; })); }} />
+      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} onUpdateTache={function(updated) { setData(data.map(function(t) { return t.id === updated.id ? updated : t; })); }} onPartenaireCreated={function(newP) { setPartenaires(partenaires.concat(newP)); }} />
 
       {terminees.length > 0 && (
         <div style={{ marginTop: 8 }}>
