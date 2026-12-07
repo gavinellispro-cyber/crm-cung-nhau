@@ -375,7 +375,7 @@ function Dashboard(props) {
         </button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { return !e.lu; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -3880,7 +3880,7 @@ function TaskCard(props) {
     console.log("[toggle click]", t.id, t.statut, t._isAction, t._isEvtTask, t._isEmail);
     if (t._isAction) { onToggleAction({id: t._originalId}); return; }
     if (t._isEvtTask) { onToggleEvtTask({id: t._originalId}); return; }
-    if (t._isEmail) return;
+    if (t._isEmail) { if (props.onToggleEmail) props.onToggleEmail(t._originalId); return; }
     if (onToggle) { onToggle(t); } else { console.error("[toggle] onToggle undefined!"); }
   }
 
@@ -3934,6 +3934,7 @@ function TachesWidget(props) {
   var onOpenEvt = props.onOpenEvt || function() {};
   var onUpdateTache = props.onUpdateTache || function() {};
   var onPartenaireCreated = props.onPartenaireCreated || function() {};
+  var onToggleEmail = props.onToggleEmail || function() {};
   var filterThemeState = useState("Tous"); var filterTheme = filterThemeState[0]; var setFilterTheme = filterThemeState[1];
   var filterPrioState = useState("Tous"); var filterPrio = filterPrioState[0]; var setFilterPrio = filterPrioState[1];
   var editTacheS = useState(null); var editTache = editTacheS[0]; var setEditTache = editTacheS[1];
@@ -4049,7 +4050,7 @@ function TachesWidget(props) {
                 <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
                   {col.items.length === 0
                     ? <div style={{ fontSize: 12, color: "#ccc", textAlign: "center", padding: "10px 0" }}>—</div>
-                    : col.items.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} />; })
+                    : col.items.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onToggleEmail={onToggleEmail} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} />; })
                   }
                 </div>
               </div>
@@ -4228,7 +4229,7 @@ function Taches(props) {
         <button onClick={function() { setModal(true); }} style={btnA}>+ Nouvelle tâche</button>
       </div>
 
-      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} onUpdateTache={function(updated) { setData(data.map(function(t) { return t.id === updated.id ? updated : t; })); }} onPartenaireCreated={function(newP) { setPartenaires(partenaires.concat(newP)); }} />
+      <TachesWidget taches={nonTerminees} partenaires={partenaires} onAdd={function() { setModal(true); }} onToggle={handleToggle} onUpdateTache={function(updated) { setData(data.map(function(t) { return t.id === updated.id ? updated : t; })); }} onPartenaireCreated={function(newP) { setPartenaires(partenaires.concat(newP)); }} onToggleEmail={function(emailId) { sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} />
 
       {terminees.length > 0 && (
         <div style={{ marginTop: 8 }}>
