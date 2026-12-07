@@ -218,6 +218,220 @@ function DashEvtCard(props) {
   );
 }
 
+// ── WEEKLY REPORT ─────────────────────────────────────────────
+function WeeklyReport(props) {
+  var taches = props.taches || [];
+  var partenaires = props.partenaires || [];
+
+  // Calcul des bornes de la semaine (lundi–dimanche)
+  var now = new Date();
+  var dayOfWeek = now.getDay(); // 0=dim, 1=lun...
+  var diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  var monday = new Date(now);
+  monday.setDate(now.getDate() + diffToMonday);
+  monday.setHours(0, 0, 0, 0);
+  var sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  sunday.setHours(23, 59, 59, 999);
+  var mondayStr = monday.toISOString().split("T")[0];
+  var sundayStr = sunday.toISOString().split("T")[0];
+
+  // Tâches terminées cette semaine (date_completion dans la semaine)
+  var terminesCetteSemaine = taches.filter(function(t) {
+    if (t.statut !== "Termine" || !t.date_completion) return false;
+    var d = t.date_completion.split("T")[0];
+    return d >= mondayStr && d <= sundayStr;
+  });
+
+  // Tâches en cours (non terminées, non en retard)
+  var todayStr = now.toISOString().split("T")[0];
+  var enCours = taches.filter(function(t) {
+    return t.statut !== "Termine" && t.statut !== "Annule" && (!t.date_echeance || t.date_echeance >= todayStr);
+  });
+
+  // Tâches en retard
+  var enRetard = taches.filter(function(t) {
+    return t.statut !== "Termine" && t.statut !== "Annule" && t.date_echeance && t.date_echeance < todayStr;
+  });
+
+  // Nouvelles tâches créées cette semaine
+  var nouvellesCetteSemaine = taches.filter(function(t) {
+    if (!t.created_at) return false;
+    var d = t.created_at.split("T")[0];
+    return d >= mondayStr && d <= sundayStr;
+  });
+
+  // Avancement par thème
+  var THEMES_RCN = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"];
+  var byTheme = {};
+  THEMES_RCN.forEach(function(th) {
+    var total = taches.filter(function(t) { return t._theme === th || (t.description && t.description.includes('"theme":"' + th + '"')); });
+    var done = total.filter(function(t) { return t.statut === "Termine"; });
+    if (total.length > 0) byTheme[th] = { total: total.length, done: done.length };
+  });
+
+  function getNom(t) {
+    var p = partenaires.find(function(x) { return x.id === t.partenaire_id; });
+    return p ? p.nom : null;
+  }
+
+  function formatDate(str) {
+    if (!str) return "—";
+    var d = new Date(str);
+    return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function printReport() {
+    var w = window.open("", "_blank");
+    var semaine = "Semaine du " + formatDate(mondayStr) + " au " + formatDate(sundayStr);
+    var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report RCN – ' + semaine + '</title><style>' +
+      'body{font-family:Arial,sans-serif;max-width:800px;margin:40px auto;color:#1a1a1a;font-size:14px;}' +
+      'h1{color:#C8102E;font-size:22px;margin-bottom:4px;}' +
+      '.subtitle{color:#888;font-size:13px;margin-bottom:28px;}' +
+      'h2{font-size:15px;color:#C8102E;border-bottom:2px solid #C8102E;padding-bottom:4px;margin-top:28px;}' +
+      'table{width:100%;border-collapse:collapse;margin-top:8px;}' +
+      'th{background:#f5f5f5;text-align:left;padding:7px 10px;font-size:12px;color:#555;border-bottom:1px solid #ddd;}' +
+      'td{padding:7px 10px;border-bottom:1px solid #f0f0f0;font-size:13px;}' +
+      'tr:last-child td{border-bottom:none;}' +
+      '.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;}' +
+      '.retard{background:#FEE2E2;color:#A32D2D;}' +
+      '.ok{background:#D1FAE5;color:#1D9E75;}' +
+      '.new{background:#FEF3C7;color:#92400E;}' +
+      '.pct-bar{background:#e0e0e0;border-radius:4px;height:8px;width:120px;display:inline-block;vertical-align:middle;margin-left:8px;}' +
+      '.pct-fill{background:#1D9E75;border-radius:4px;height:8px;display:block;}' +
+      '@media print{button{display:none;}}' +
+      '</style></head><body>' +
+      '<button onclick="window.print()" style="float:right;padding:8px 18px;background:#C8102E;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Imprimer</button>' +
+      '<h1>📋 Report hebdomadaire – Rugby Cung Nhau</h1>' +
+      '<div class="subtitle">' + semaine + ' · Généré le ' + now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }) + '</div>';
+
+    // Section 1 : Tâches terminées
+    html += '<h2>✅ Tâches terminées cette semaine (' + terminesCetteSemaine.length + ')</h2>';
+    if (terminesCetteSemaine.length === 0) {
+      html += '<p style="color:#888;font-style:italic">Aucune tâche terminée cette semaine.</p>';
+    } else {
+      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Terminée le</th></tr>';
+      terminesCetteSemaine.forEach(function(t) {
+        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge ok">' + formatDate(t.date_completion) + '</span></td></tr>';
+      });
+      html += '</table>';
+    }
+
+    // Section 2 : En retard
+    html += '<h2>🔴 Tâches en retard (' + enRetard.length + ')</h2>';
+    if (enRetard.length === 0) {
+      html += '<p style="color:#888;font-style:italic">Aucun retard 🎉</p>';
+    } else {
+      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Échéance</th></tr>';
+      enRetard.forEach(function(t) {
+        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge retard">' + formatDate(t.date_echeance) + '</span></td></tr>';
+      });
+      html += '</table>';
+    }
+
+    // Section 3 : En cours
+    html += '<h2>🔵 Tâches en cours (' + enCours.length + ')</h2>';
+    if (enCours.length === 0) {
+      html += '<p style="color:#888;font-style:italic">Aucune tâche en cours.</p>';
+    } else {
+      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Échéance</th><th>Priorité</th></tr>';
+      enCours.forEach(function(t) {
+        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td>' + formatDate(t.date_echeance) + '</td><td>' + (t.priorite || "—") + '</td></tr>';
+      });
+      html += '</table>';
+    }
+
+    // Section 4 : Nouvelles tâches
+    html += '<h2>🆕 Nouvelles tâches cette semaine (' + nouvellesCetteSemaine.length + ')</h2>';
+    if (nouvellesCetteSemaine.length === 0) {
+      html += '<p style="color:#888;font-style:italic">Aucune nouvelle tâche créée cette semaine.</p>';
+    } else {
+      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Créée le</th></tr>';
+      nouvellesCetteSemaine.forEach(function(t) {
+        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge new">' + formatDate(t.created_at) + '</span></td></tr>';
+      });
+      html += '</table>';
+    }
+
+    // Section 5 : Avancement par thème
+    html += '<h2>📊 Avancement par thème</h2>';
+    var themeKeys = Object.keys(byTheme);
+    if (themeKeys.length === 0) {
+      html += '<p style="color:#888;font-style:italic">Aucune donnée par thème.</p>';
+    } else {
+      html += '<table><tr><th>Thème</th><th>Terminées / Total</th><th>Avancement</th></tr>';
+      themeKeys.forEach(function(th) {
+        var d = byTheme[th];
+        var pct = d.total > 0 ? Math.round(d.done / d.total * 100) : 0;
+        html += '<tr><td>' + th + '</td><td>' + d.done + ' / ' + d.total + '</td><td>' +
+          '<span class="pct-bar"><span class="pct-fill" style="width:' + pct + '%"></span></span>' +
+          ' <span style="font-size:12px;color:#555;">' + pct + '%</span></td></tr>';
+      });
+      html += '</table>';
+    }
+
+    html += '</body></html>';
+    w.document.write(html);
+    w.document.close();
+  }
+
+  var THEME_COLORS = {
+    "Partenariats": "#C8102E", "Programmes": "#1D9E75", "Communication": "#3B82F6",
+    "Coachs": "#F59E0B", "Gouvernance": "#8B5CF6", "Administration": "#6B7280",
+    "Impact social": "#10B981", "Finance et conformité": "#EF4444",
+    "Protection et assurances": "#F97316", "Autre": "#9CA3AF"
+  };
+
+  return React.createElement("div", { style: { padding: "24px 20px" } },
+    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 } },
+      React.createElement("div", null,
+        React.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700, color: "#1a1a1a" } }, "📋 Report hebdomadaire"),
+        React.createElement("div", { style: { fontSize: 13, color: "#888", marginTop: 4 } },
+          "Semaine du " + formatDate(mondayStr) + " au " + formatDate(sundayStr)
+        )
+      ),
+      React.createElement("button", {
+        onClick: printReport,
+        style: { padding: "10px 20px", background: "#C8102E", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14, fontWeight: 600 }
+      }, "🖨 Générer le PDF / Imprimer")
+    ),
+    // KPIs rapides
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 28 } },
+      [
+        { label: "Terminées cette semaine", val: terminesCetteSemaine.length, color: "#1D9E75" },
+        { label: "En retard", val: enRetard.length, color: "#A32D2D" },
+        { label: "En cours", val: enCours.length, color: "#3B82F6" },
+        { label: "Nouvelles cette semaine", val: nouvellesCetteSemaine.length, color: "#F59E0B" },
+      ].map(function(k) {
+        return React.createElement("div", { key: k.label, style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px 18px" } },
+          React.createElement("div", { style: { fontSize: 11, color: "#888", textTransform: "uppercase", letterSpacing: 1 } }, k.label),
+          React.createElement("div", { style: { fontSize: 32, fontWeight: 700, color: k.color, lineHeight: 1.2, marginTop: 4 } }, k.val)
+        );
+      })
+    ),
+    // Avancement par thème
+    Object.keys(byTheme).length > 0 && React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px 18px" } },
+      React.createElement("div", { style: { fontSize: 13, fontWeight: 700, marginBottom: 14, color: "#1a1a1a" } }, "Avancement par thème"),
+      React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
+        Object.keys(byTheme).map(function(th) {
+          var d = byTheme[th];
+          var pct = d.total > 0 ? Math.round(d.done / d.total * 100) : 0;
+          var color = THEME_COLORS[th] || "#888";
+          return React.createElement("div", { key: th },
+            React.createElement("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 4 } },
+              React.createElement("span", { style: { fontSize: 13, fontWeight: 600 } }, th),
+              React.createElement("span", { style: { fontSize: 12, color: "#888" } }, d.done + "/" + d.total + " · " + pct + "%")
+            ),
+            React.createElement("div", { style: { background: "#e0e0e0", borderRadius: 4, height: 6 } },
+              React.createElement("div", { style: { background: color, borderRadius: 4, height: 6, width: pct + "%", transition: "width .3s" } })
+            )
+          );
+        })
+      )
+    )
+  );
+}
+
 // ── CONTACTS VIEW ─────────────────────────────────────────────
 function ContactsView(props) {
   var contacts = props.contacts || [];
@@ -430,17 +644,19 @@ function Dashboard(props) {
       sbFetch("coaches", { select: "*", filter: "statut=eq.Actif" }),
       sbFetch("partenaires", { select: "*" }),
       sbFetch("taches", { select: "*", filter: "statut=neq.Termine", order: "date_echeance.asc" }),
+      sbFetch("taches", { select: "*", filter: "statut=eq.Termine", order: "date_completion.desc" }),
       sbFetch("actions_partenaires", { select: "*", filter: "statut=eq.En+attente", order: "date_prevue.asc" }),
       sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }),
       sbFetch("actions_partenaires", { select: "id,partenaire_id,date_prevue,statut", filter: "statut=eq.Confirme", order: "date_prevue.desc" }),
       sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" }),
     ]).then(function(r) {
       var allTaches = r[5];
+      var tachesTerminees = r[6] || [];
       var tachesGenerales = allTaches.filter(function(t) { return !t.evenement_id; });
       var tachesEvenements = allTaches.filter(function(t) { return !!t.evenement_id; });
       var allParts = r[4] || [];
-      var allActionsConfirm = r[8] || [];
-      var allEmails = r[7] || [];
+      var allActionsConfirm = r[9] || [];
+      var allEmails = r[8] || [];
       // Calculer relances: partenaires actifs/prospect/à relancer sans contact depuis 14j
       var limit14 = new Date(); limit14.setDate(limit14.getDate() - 14);
       var limit14Str = limit14.toISOString().split("T")[0];
@@ -465,7 +681,7 @@ function Dashboard(props) {
         if (b.joursDepuis === null) return 1;
         return b.joursDepuis - a.joursDepuis;
       });
-      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, actions: r[6], emails: allEmails, relances: relancesDash, contactsDetectes: r[9] || [] });
+      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, tachesTerminees: tachesTerminees, actions: r[7], emails: allEmails, relances: relancesDash, contactsDetectes: r[10] || [] });
       setLoading(false);
     }).catch(function() { setLoading(false); });
   }, []);
@@ -481,7 +697,7 @@ function Dashboard(props) {
       console.log("[toggle] avant:", prev.taches ? prev.taches.length : 0, "après:", newTaches.length);
       return Object.assign({}, prev, { taches: newTaches });
     });
-    sbUpdate("taches", t.id, { statut: "Termine" })
+    sbUpdate("taches", t.id, { statut: "Termine", date_completion: new Date().toISOString() })
       .then(function() { console.log("[toggle] Supabase OK"); })
       .catch(function(err) {
         console.error("[toggle] Supabase erreur:", err.message);
@@ -570,6 +786,7 @@ function Dashboard(props) {
           👤 Contacts
           {(data.contactsDetectes || []).length > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#F59E0B", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{(data.contactsDetectes || []).length > 9 ? "9+" : (data.contactsDetectes || []).length}</span>}
         </button>
+        <button onClick={function() { setDashView("report"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "report" ? "#C8102E" : "transparent", color: dashView === "report" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "report" ? 600 : 400 }}>📋 Report</button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
         <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
@@ -620,6 +837,7 @@ function Dashboard(props) {
 
       {/* ── VUE CONTACTS À VALIDER ── */}
       {dashView === "contacts" && <ContactsView contacts={data.contactsDetectes || []} onDataUpdate={function(cd) { setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: cd }); }); }} onCreerFiche={function(c, payload) { sbInsert("partenaires", payload).then(function(rows) { var newP = rows && rows[0]; if (!newP) return; sbUpdate("contacts_detectes", c.id, { ignored: true }); setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP), contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); }); setDashFicheId(newP.id); }).catch(function(err) { alert("Erreur: " + err.message); }); }} onIgnorer={function(c) { sbUpdate("contacts_detectes", c.id, { ignored: true }); setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); }); }} />}
+      {dashView === "report" && <WeeklyReport taches={(data.taches || []).concat(data.tachesTerminees || [])} partenaires={data.partenaires || []} />}
 
       <div style={{ display: ["general","evtMois","evtAnnee","part_ONG","part_Shelter","part_Ecole","part_Sponsor","coaches","retard","actions","relances"].indexOf(dashView) >= 0 ? "flex" : "none", flexDirection: "column", gap: 20 }}>
 
