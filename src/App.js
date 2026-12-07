@@ -296,13 +296,14 @@ function Dashboard(props) {
 
   // Modal nouvelle tâche (géré dans le Dashboard)
   var tModal = useState(false); var tacheModal = tModal[0]; var setTacheModal = tModal[1];
-  var TEMPTY = { titre: "", description: "", priorite: "Moyenne", date_echeance: "", assigne_par: "", assigne_a: "", partenaire_id: "", partenaire_nom_temp: "" };
+  var TEMPTY = { titre: "", description: "", theme: "", interlocuteur: "", priorite: "Haute", date_echeance: "", assigne_par: "", assigne_a: "Gavin", partenaire_id: "", partenaire_nom_temp: "" };
   var tForm = useState(TEMPTY); var tacheForm = tForm[0]; var setTacheForm = tForm[1];
   var tSearch = useState(""); var partSearch = tSearch[0]; var setPartSearch = tSearch[1];
   var tDrop = useState(false); var showDrop = tDrop[0]; var setShowDrop = tDrop[1];
   function tset(k, v) { setTacheForm(Object.assign({}, tacheForm, { [k]: v })); }
   function handleAddTache() {
-    var payload = { titre: tacheForm.titre, description: tacheForm.description, priorite: tacheForm.priorite, statut: "A faire", date_echeance: tacheForm.date_echeance || null, assigne_par: tacheForm.assigne_par, assigne_a: tacheForm.assigne_a, partenaire_id: tacheForm.partenaire_id || null, partenaire_nom_temp: tacheForm.partenaire_nom_temp || null };
+    var meta = JSON.stringify({ theme: tacheForm.theme || null, interlocuteur: tacheForm.interlocuteur || null, priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[tacheForm.priorite] || "P2", commentaires: null });
+    var payload = { titre: tacheForm.titre, description: meta, priorite: tacheForm.priorite, statut: "A faire", date_echeance: tacheForm.date_echeance || null, assigne_par: tacheForm.assigne_par, assigne_a: tacheForm.assigne_a, partenaire_id: tacheForm.partenaire_id || null, partenaire_nom_temp: tacheForm.partenaire_nom_temp || null };
     sbInsert("taches", payload).then(function(rows) {
       setData(Object.assign({}, data, { taches: [rows[0]].concat(data.taches || []) }));
       setTacheModal(false); setTacheForm(TEMPTY); setPartSearch("");
@@ -762,12 +763,25 @@ function Dashboard(props) {
 
       {/* MODAL NOUVELLE TÂCHE — géré dans le Dashboard */}
       <Modal open={tacheModal} onClose={function() { setTacheModal(false); setTacheForm(TEMPTY); setPartSearch(""); }} title="Nouvelle tâche">
-        <Field label="Titre *"><input style={inp} value={tacheForm.titre} onChange={function(e) { tset("titre", e.target.value); }} placeholder="Ex: Contacter nouveau sponsor" /></Field>
-        <Field label="Description"><textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60 })} value={tacheForm.description} onChange={function(e) { tset("description", e.target.value); }} /></Field>
+        <Field label="Titre *"><input style={inp} value={tacheForm.titre} onChange={function(e) { tset("titre", e.target.value); }} placeholder="Ex: Contacter Julien Prevost (SIAMP)" /></Field>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Field label="Thème">
+            <select style={sel} value={tacheForm.theme} onChange={function(e) { tset("theme", e.target.value); }}>
+              <option value="">— Sélectionner —</option>
+              {THEMES_RCN.map(function(t) { return <option key={t} value={t}>{t}</option>; })}
+            </select>
+          </Field>
+          <Field label="Interlocuteur">
+            <input style={inp} value={tacheForm.interlocuteur} onChange={function(e) { tset("interlocuteur", e.target.value); }} placeholder="Ex: SIAMP, Board, Andros..." />
+          </Field>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label="Priorité">
             <select style={sel} value={tacheForm.priorite} onChange={function(e) { tset("priorite", e.target.value); }}>
-              {["Urgente","Haute","Moyenne","Basse"].map(function(p) { return <option key={p}>{p}</option>; })}
+              <option value="Haute">P1 — Haute (2 semaines)</option>
+              <option value="Moyenne">P2 — Moyenne (6 semaines)</option>
+              <option value="Basse">P3 — Basse (T1 2027)</option>
+              <option value="Urgente">🚨 Urgente</option>
             </select>
           </Field>
           <Field label="À traiter pour le">
@@ -3710,6 +3724,13 @@ var PRIORITE_CONFIG = {
   Basse:   { color: "#888",    bg: "#88888822", icon: "⚪" },
 };
 
+var THEMES_RCN = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Impact social","Finance et conformité","Protection et assurances","Autre"];
+
+function parseTacheDesc(t) {
+  if (!t.description) return {};
+  try { var d = JSON.parse(t.description); return d && typeof d === "object" ? d : {}; } catch(e) { return {}; }
+}
+
 function TachesWidget(props) {
   var taches = props.taches || [];
   var partenaires = props.partenaires || [];
@@ -3723,6 +3744,8 @@ function TachesWidget(props) {
   var setTab = props.setTab || function() {};
   var onOpenFiche = props.onOpenFiche || function() {};
   var onOpenEvt = props.onOpenEvt || function() {};
+  var filterThemeState = useState("Tous"); var filterTheme = filterThemeState[0]; var setFilterTheme = filterThemeState[1];
+  var filterPrioState = useState("Tous"); var filterPrio = filterPrioState[0]; var setFilterPrio = filterPrioState[1];
 
   var PRIORITE_ACTION = { "Visite terrain": "Haute", "RDV": "Haute", "Appel": "Moyenne", "Email": "Moyenne", "Autre": "Basse" };
 
@@ -3739,6 +3762,17 @@ function TachesWidget(props) {
   var allItems = taches.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; })
     .concat(actionsTasks)
     .concat(evtTasks.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; }));
+
+  // Enrich with parsed JSON meta
+  allItems = allItems.map(function(t) {
+    var meta = parseTacheDesc(t);
+    return Object.assign({}, t, { _theme: meta.theme || null, _interlocuteur: meta.interlocuteur || null, _priorite_code: meta.priorite_code || null, _commentaires: meta.commentaires || null });
+  });
+
+  // Apply filters
+  if (filterTheme !== "Tous") allItems = allItems.filter(function(t) { return t._theme === filterTheme; });
+  if (filterPrio !== "Tous") allItems = allItems.filter(function(t) { return t.priorite === filterPrio; });
+
   var today = new Date().toISOString().split("T")[0];
 
   function sortItems(list) {
@@ -3788,8 +3822,11 @@ function TachesWidget(props) {
             {t.titre}
             {isClickable && <span style={{ fontSize: 10, color: "#aaa", marginLeft: 6 }}>↗</span>}
           </div>
-          {t.description && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</div>}
+          {t._interlocuteur && <div style={{ fontSize: 11, color: "#666", marginTop: 2, fontStyle: "italic" }}>👤 {t._interlocuteur}</div>}
+          {!t._interlocuteur && t.description && !t.description.startsWith("{") && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</div>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5 }}>
+            {t._theme && <span style={{ fontSize: 10, background: "#185FA511", color: "#185FA5", borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>{t._theme}</span>}
+            {t._priorite_code && <span style={{ fontSize: 10, background: cfg.bg, color: cfg.color, borderRadius: 10, padding: "1px 7px", fontWeight: 700, border: "1px solid " + cfg.color + "44" }}>{t._priorite_code}</span>}
             {t.date_echeance && <span style={{ fontSize: 11, color: isLate ? "#E24B4A" : "#888" }}>📅 {t.date_echeance}{isLate ? " ⚠️" : ""}</span>}
             {t.assigne_a && <span style={{ fontSize: 11, color: "#C8102E", fontWeight: 500 }}>→ {t.assigne_a}</span>}
             {(part || t._partNom || t.partenaire_nom_temp) && <span style={{ fontSize: 11, color: "#1D9E75", fontWeight: 600 }}>🏢 {part ? part.nom : (t._partNom || t.partenaire_nom_temp)}</span>}
@@ -3803,12 +3840,25 @@ function TachesWidget(props) {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#1a1a1a" }}>
           📋 Tâches à traiter
           {allItems.length > 0 && <span style={{ marginLeft: 8, background: "rgba(200,16,46,0.15)", color: "#C8102E", borderRadius: 20, padding: "2px 8px", fontSize: 12 }}>{allItems.length}</span>}
         </h3>
         <button onClick={onAdd} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 500 }}>+ Nouvelle tâche</button>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <select value={filterTheme} onChange={function(e) { setFilterTheme(e.target.value); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 12, background: filterTheme !== "Tous" ? "#185FA511" : "#fff", color: filterTheme !== "Tous" ? "#185FA5" : "#555", fontWeight: filterTheme !== "Tous" ? 700 : 400, cursor: "pointer" }}>
+          <option value="Tous">🏷 Tous les thèmes</option>
+          {THEMES_RCN.map(function(t) { return <option key={t} value={t}>{t}</option>; })}
+        </select>
+        <select value={filterPrio} onChange={function(e) { setFilterPrio(e.target.value); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 12, background: filterPrio !== "Tous" ? "#A32D2D11" : "#fff", color: filterPrio !== "Tous" ? "#A32D2D" : "#555", fontWeight: filterPrio !== "Tous" ? 700 : 400, cursor: "pointer" }}>
+          <option value="Tous">🎯 Toutes priorités</option>
+          <option value="Haute">P1 — Haute (2 semaines)</option>
+          <option value="Moyenne">P2 — Moyenne (6 semaines)</option>
+          <option value="Basse">P3 — Basse (T1 2027)</option>
+        </select>
+        {(filterTheme !== "Tous" || filterPrio !== "Tous") && <button onClick={function() { setFilterTheme("Tous"); setFilterPrio("Tous"); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", background: "#fff", fontSize: 12, color: "#888", cursor: "pointer" }}>✕ Réinitialiser</button>}
       </div>
 
       {allItems.length === 0 ? (
@@ -3847,7 +3897,7 @@ function Taches(props) {
     if (props.openModal) { setModal(true); if (props.setOpenModal) props.setOpenModal(false); }
   }, [props.openModal]);
 
-  var EMPTY = { titre: "", description: "", priorite: "Moyenne", statut: "A faire", date_echeance: "", assigne_par: "", assigne_a: "", partenaire_id: "", partenaire_nom_temp: "", nouveau_partenaire: false, nouveau_partenaire_nom: "" };
+  var EMPTY = { titre: "", description: "", theme: "", interlocuteur: "", priorite: "Haute", statut: "A faire", date_echeance: "", assigne_par: "", assigne_a: "Gavin", partenaire_id: "", partenaire_nom_temp: "", nouveau_partenaire: false, nouveau_partenaire_nom: "" };
   var fs = useState(EMPTY); var form = fs[0]; var setForm = fs[1];
   var searchState = useState(""); var search = searchState[0]; var setSearch = searchState[1];
   var showDropState = useState(false); var showDrop = showDropState[0]; var setShowDrop = showDropState[1];
@@ -3869,8 +3919,9 @@ function Taches(props) {
   });
 
   function handleAdd() {
+    var meta = JSON.stringify({ theme: form.theme || null, interlocuteur: form.interlocuteur || null, priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[form.priorite] || "P2", commentaires: null });
     var payload = {
-      titre: form.titre, description: form.description, priorite: form.priorite,
+      titre: form.titre, description: meta, priorite: form.priorite,
       statut: "A faire", date_echeance: form.date_echeance || null,
       assigne_par: form.assigne_par, assigne_a: form.assigne_a,
       partenaire_id: form.partenaire_id || null,
@@ -3933,13 +3984,26 @@ function Taches(props) {
 
       {/* MODAL NOUVELLE TÂCHE */}
       <Modal open={modal} onClose={function() { setModal(false); setSearch(""); setForm(EMPTY); }} title="Nouvelle tâche">
-        <Field label="Titre *"><input style={inp} value={form.titre} onChange={function(e) { set("titre", e.target.value); }} placeholder="Ex: Contacter nouveau sponsor" /></Field>
-        <Field label="Description"><textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60 })} value={form.description} onChange={function(e) { set("description", e.target.value); }} /></Field>
+        <Field label="Titre *"><input style={inp} value={form.titre} onChange={function(e) { set("titre", e.target.value); }} placeholder="Ex: Contacter Julien Prevost (SIAMP)" /></Field>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Field label="Thème">
+            <select style={sel} value={form.theme} onChange={function(e) { set("theme", e.target.value); }}>
+              <option value="">— Sélectionner —</option>
+              {THEMES_RCN.map(function(t) { return <option key={t} value={t}>{t}</option>; })}
+            </select>
+          </Field>
+          <Field label="Interlocuteur">
+            <input style={inp} value={form.interlocuteur} onChange={function(e) { set("interlocuteur", e.target.value); }} placeholder="Ex: SIAMP, Board, Andros..." />
+          </Field>
+        </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label="Priorité">
             <select style={sel} value={form.priorite} onChange={function(e) { set("priorite", e.target.value); }}>
-              {["Urgente","Haute","Moyenne","Basse"].map(function(p) { return <option key={p}>{p}</option>; })}
+              <option value="Haute">P1 — Haute (2 semaines)</option>
+              <option value="Moyenne">P2 — Moyenne (6 semaines)</option>
+              <option value="Basse">P3 — Basse (T1 2027)</option>
+              <option value="Urgente">🚨 Urgente</option>
             </select>
           </Field>
           <Field label="À traiter pour le">
