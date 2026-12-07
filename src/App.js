@@ -232,7 +232,14 @@ function Dashboard(props) {
   useEffect(function() {
     var todayStr = new Date().toISOString().split("T")[0];
     // Sync Gmail en arrière-plan au chargement (capte les réponses envoyées depuis Gmail)
-    fetch("/api/gmail-sync", { method: "POST" }).catch(function() {});
+    fetch("/api/gmail-sync", { method: "POST" })
+      .then(function() {
+        // Recharger les contacts_detectes après sync
+        sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" })
+          .then(function(cd) { setData(function(prev) { return prev ? Object.assign({}, prev, { contactsDetectes: cd || [] }) : prev; }); })
+          .catch(function() {});
+      })
+      .catch(function() {});
     Promise.all([
       sbFetch("evenements", { select: "*" }),
       sbFetch("depenses", { select: "*" }),
@@ -243,6 +250,7 @@ function Dashboard(props) {
       sbFetch("actions_partenaires", { select: "*", filter: "statut=eq.En+attente", order: "date_prevue.asc" }),
       sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }),
       sbFetch("actions_partenaires", { select: "id,partenaire_id,date_prevue,statut", filter: "statut=eq.Confirme", order: "date_prevue.desc" }),
+      sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" }),
     ]).then(function(r) {
       var allTaches = r[5];
       var tachesGenerales = allTaches.filter(function(t) { return !t.evenement_id; });
@@ -274,7 +282,7 @@ function Dashboard(props) {
         if (b.joursDepuis === null) return 1;
         return b.joursDepuis - a.joursDepuis;
       });
-      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, actions: r[6], emails: allEmails, relances: relancesDash });
+      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, actions: r[6], emails: allEmails, relances: relancesDash, contactsDetectes: r[9] || [] });
       setLoading(false);
     }).catch(function() { setLoading(false); });
   }, []);
@@ -376,6 +384,45 @@ function Dashboard(props) {
           {nbRelances > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbRelances > 9 ? "9+" : nbRelances}</span>}
         </button>
       </div>
+      {/* ── Bannière nouveaux contacts détectés ── */}
+      {(data.contactsDetectes || []).length > 0 && (function() {
+        var contacts = data.contactsDetectes || [];
+        return (
+          <div style={{ background: "#FFF8E7", border: "1px solid #F59E0B44", borderRadius: 12, padding: "14px 18px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 18 }}>🆕</span>
+              <span style={{ fontWeight: 700, fontSize: 14, color: "#92400E" }}>{contacts.length} nouveau{contacts.length > 1 ? "x" : ""} contact{contacts.length > 1 ? "s" : ""} détecté{contacts.length > 1 ? "s" : ""}</span>
+              <span style={{ fontSize: 12, color: "#B45309" }}>— Voulez-vous créer leurs fiches partenaires ?</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {contacts.map(function(c) {
+                return (
+                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", borderRadius: 8, padding: "10px 14px", border: "1px solid #F59E0B22" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.nom || c.email}</div>
+                      <div style={{ fontSize: 11, color: "#888", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>✉️ {c.email}{c.sujet ? " · " + c.sujet.substring(0, 50) : ""}</div>
+                    </div>
+                    <button onClick={function() {
+                      var payload = { nom: c.nom || c.email, type: "Sponsor", contact_nom: c.nom || "", contact_email: c.email, contact_tel: "", statut: "Prospect", notes: "Contact créé automatiquement depuis email" };
+                      sbInsert("partenaires", payload).then(function(rows) {
+                        var newP = rows && rows[0];
+                        if (!newP) return;
+                        sbUpdate("contacts_detectes", c.id, { ignored: true });
+                        setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP), contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
+                        setDashFicheId(newP.id);
+                      }).catch(function(err) { alert("Erreur: " + err.message); });
+                    }} style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>+ Créer fiche</button>
+                    <button onClick={function() {
+                      sbUpdate("contacts_detectes", c.id, { ignored: true });
+                      setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
+                    }} style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid #e0e0e0", background: "#fff", color: "#888", cursor: "pointer", fontSize: 12, whiteSpace: "nowrap" }}>Ignorer</button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
         <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
       </div>

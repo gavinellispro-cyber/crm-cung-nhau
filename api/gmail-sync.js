@@ -7,6 +7,29 @@ const supabase = createClient(
   process.env.SUPABASE_ANON_KEY
 );
 
+// Expéditeurs à ne jamais créer comme contacts
+const IGNORED_SENDERS = [
+  'mailer-daemon', 'noreply', 'no-reply', 'donotreply', 'do-not-reply',
+  'notifications@', 'support@greensm', 'payments-noreply', 'postmaster@',
+  'drive-shares-dm-noreply', 'auto-confirm', 'auto-reply',
+  'einvoice', 'kiemtrahoadon', 'meinvoice', 'easyinvoice',
+  'crafthouse', 'mmvietnam', 'giavinhdanang',
+  'admin@rugbycungnhau.com', // notre propre adresse
+];
+
+function shouldIgnoreSender(email) {
+  const e = email.toLowerCase();
+  return IGNORED_SENDERS.some(s => e.includes(s));
+}
+
+// Extraire le nom depuis "Prénom Nom <email@...>"
+function extractName(fromText, fromEmail) {
+  if (!fromText) return fromEmail;
+  const match = fromText.match(/^"?([^"<]+)"?\s*</);
+  if (match) return match[1].trim();
+  return fromEmail;
+}
+
 module.exports = async function handler(req, res) {
   try {
     // Récupérer les gmail_id déjà en base
@@ -15,6 +38,12 @@ module.exports = async function handler(req, res) {
 
     // Récupérer les partenaires pour matcher
     const { data: partenaires } = await supabase.from('partenaires').select('id, contact_email');
+
+    // Récupérer les contacts déjà détectés (pour ne pas créer de doublons)
+    const { data: alreadyDetected } = await supabase
+      .from('contacts_detectes')
+      .select('email');
+    const detectedEmails = new Set((alreadyDetected || []).map(c => c.email.toLowerCase()));
 
     async function syncFolder(folderName, type) {
       return new Promise((resolve) => {
@@ -55,6 +84,7 @@ module.exports = async function handler(req, res) {
 
     const allEmails = [...inbox, ...sent];
     let synced = 0;
+    let detected = 0;
 
     for (const { raw, type } of allEmails) {
       const parsed = await simpleParser(raw);
@@ -74,7 +104,7 @@ module.exports = async function handler(req, res) {
         if (match) partenaireId = match.id;
       }
 
-      const { error } = await supabase.from('emails').upsert({
+      const { data: emailRow, error } = await supabase.from('emails').upsert({
         gmail_id: gmailId,
         thread_id: parsed.inReplyTo || gmailId,
         partenaire_id: partenaireId,
@@ -85,12 +115,31 @@ module.exports = async function handler(req, res) {
         date_reception: parsed.date ? parsed.date.toISOString() : new Date().toISOString(),
         lu: isEnvoye,
         type: type,
-      }, { onConflict: 'gmail_id' });
+      }, { onConflict: 'gmail_id' }).select('id').single();
 
-      if (!error) { synced++; existingIds.add(gmailId); }
+      if (!error) {
+        synced++;
+        existingIds.add(gmailId);
+
+        // Détecter les nouveaux contacts : emails reçus sans partenaire connu
+        if (!isEnvoye && !partenaireId && matchEmail && !shouldIgnoreSender(matchEmail) && !detectedEmails.has(matchEmail)) {
+          const nom = extractName(parsed.from?.text, matchEmail);
+          await supabase.from('contacts_detectes').upsert({
+            email: matchEmail,
+            nom: nom,
+            sujet: (parsed.subject || '').substring(0, 200),
+            source: 'email',
+            email_id: emailRow?.id || null,
+            date_detection: parsed.date ? parsed.date.toISOString() : new Date().toISOString(),
+            ignored: false,
+          }, { onConflict: 'email', ignoreDuplicates: true });
+          detectedEmails.add(matchEmail);
+          detected++;
+        }
+      }
     }
 
-    return res.status(200).json({ synced, total: allEmails.length });
+    return res.status(200).json({ synced, detected, total: allEmails.length });
   } catch (err) {
     console.error('Sync error:', err);
     return res.status(500).json({ error: err.message });
