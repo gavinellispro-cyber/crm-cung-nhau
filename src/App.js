@@ -4463,7 +4463,49 @@ function EmailDetailModal(props) {
   var corpsHTML = email ? (email.corps_html || null) : null;
   var corpsText = email ? (email.corps || "(corps vide)") : null;
 
+  // Analyse des destinataires
+  var destinatairesRaw = email ? (email.a || "") : "";
+  var destList = destinatairesRaw.split(/,|;/).map(function(s) { return s.trim(); }).filter(Boolean);
+  var destAnalyses = destList.map(function(dest) {
+    var m = dest.match(/<([^>]+)>/);
+    var destEmail = m ? m[1].toLowerCase() : dest.toLowerCase().trim();
+    var destName = m ? dest.split("<")[0].trim() : dest;
+    var matchedPart = partenaires.find(function(p) {
+      return (p.contact_email && p.contact_email.toLowerCase() === destEmail) ||
+             (p.email && p.email.toLowerCase() === destEmail);
+    });
+    return { raw: dest, email: destEmail, name: destName, part: matchedPart || null };
+  });
+  var destsInconnus = destAnalyses.filter(function(d) { return !d.part && d.email && !d.email.includes("cung") && !d.email.includes("rcn") && !d.email.includes("rugby"); });
+
+  // State création contact depuis destinataire
+  var newDestContactS = useState(null); var newDestContact = newDestContactS[0]; var setNewDestContact = newDestContactS[1];
+  var newDestFormS = useState({}); var newDestForm = newDestFormS[0]; var setNewDestForm = newDestFormS[1];
+  var newDestSavingS = useState(false); var newDestSaving = newDestSavingS[0]; var setNewDestSaving = newDestSavingS[1];
+  var onPartenaireCreated = props.onPartenaireCreated || function() {};
+
+  function handleCreateDestContact() {
+    if (!newDestForm.nom) return;
+    setNewDestSaving(true);
+    sbInsert("partenaires", {
+      nom: newDestForm.nom,
+      type: newDestForm.type || "Sponsor",
+      contact_nom: newDestForm.contact_nom || "",
+      contact_email: newDestForm.contact_email || "",
+      contact_tel: newDestForm.contact_tel || "",
+      statut: "Prospect",
+      notes: "Créé depuis email : " + (email ? (email.sujet || "") : ""),
+    }).then(function(rows) {
+      setNewDestSaving(false);
+      var newP = rows && rows[0];
+      if (newP) { onPartenaireCreated(newP); }
+      setNewDestContact(null);
+      alert("✅ Contact créé !");
+    }).catch(function(err) { setNewDestSaving(false); alert("Erreur : " + err.message); });
+  }
+
   var inp = { width: "100%", padding: "8px 10px", border: "1px solid #ddd", borderRadius: 7, fontSize: 13, boxSizing: "border-box", outline: "none" };
+  var sel = Object.assign({}, inp, { background: "#fff" });
 
   return React.createElement(Modal, { open: true, onClose: onClose, title: "📧 Détail email" },
     loading
@@ -4477,6 +4519,33 @@ function EmailDetailModal(props) {
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr", gap: "5px 14px", fontSize: 13 } },
               React.createElement("span", { style: { color: "#888", fontWeight: 600 } }, "De :"),
               React.createElement("span", { style: { color: "#1a1a1a" } }, (email ? email.de : emailTask._interlocuteur) || "—"),
+              // Destinataires
+              destList.length > 0 && React.createElement(React.Fragment, null,
+                React.createElement("span", { style: { color: "#888", fontWeight: 600, alignSelf: "start", paddingTop: 2 } }, "À :"),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } },
+                  destAnalyses.map(function(d, i) {
+                    return React.createElement("div", { key: i, style: { display: "flex", alignItems: "center", gap: 6 } },
+                      d.part
+                        ? React.createElement("button", {
+                            onClick: function() { onOpenFiche(d.part.id); onClose(); },
+                            style: { background: "none", border: "none", color: "#C8102E", cursor: "pointer", fontWeight: 600, fontSize: 13, padding: 0, textDecoration: "underline" }
+                          }, "🏢 " + d.part.nom + " <" + d.email + ">")
+                        : React.createElement(React.Fragment, null,
+                            React.createElement("span", { style: { color: "#1a1a1a" } }, d.raw || d.email),
+                            !d.email.includes("cung") && !d.email.includes("rcn") && !d.email.includes("rugby") &&
+                              React.createElement("button", {
+                                onClick: function() {
+                                  setNewDestContact(d);
+                                  setNewDestForm({ nom: d.name || d.email, type: "Sponsor", contact_nom: d.name || "", contact_email: d.email, contact_tel: "" });
+                                  setReplyOpen(false); setSuiviOpen(false);
+                                },
+                                style: { background: "#FEF3C7", border: "1px solid #F59E0B44", color: "#92400E", borderRadius: 6, padding: "1px 8px", fontSize: 11, cursor: "pointer", fontWeight: 600, whiteSpace: "nowrap" }
+                              }, "+ Créer contact")
+                          )
+                    );
+                  })
+                )
+              ),
               React.createElement("span", { style: { color: "#888", fontWeight: 600 } }, "Date :"),
               React.createElement("span", { style: { color: "#1a1a1a" } }, formatDateLong(email ? email.date_reception : emailTask.date_echeance)),
               part && React.createElement(React.Fragment, null,
@@ -4488,6 +4557,38 @@ function EmailDetailModal(props) {
                   }, "🏢 " + part.nom)
                 )
               )
+            )
+          ),
+          // ── Création contact destinataire inconnu
+          newDestContact && React.createElement("div", { style: { background: "#FFFBEB", border: "1px solid #F59E0B55", borderRadius: 10, padding: 16, display: "flex", flexDirection: "column", gap: 10 } },
+            React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: "#92400E" } }, "👤 Créer un contact pour " + newDestContact.email),
+            React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
+              React.createElement("div", null,
+                React.createElement("label", { style: { fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 } }, "Nom / Organisation *"),
+                React.createElement("input", { value: newDestForm.nom || "", onChange: function(e) { setNewDestForm(Object.assign({}, newDestForm, { nom: e.target.value })); }, style: inp })
+              ),
+              React.createElement("div", null,
+                React.createElement("label", { style: { fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 } }, "Type"),
+                React.createElement("select", { value: newDestForm.type || "Sponsor", onChange: function(e) { setNewDestForm(Object.assign({}, newDestForm, { type: e.target.value })); }, style: sel },
+                  ["Sponsor","ONG","Ecole","Shelter"].map(function(t) { return React.createElement("option", { key: t, value: t }, t); })
+                )
+              ),
+              React.createElement("div", null,
+                React.createElement("label", { style: { fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 } }, "Nom du contact"),
+                React.createElement("input", { value: newDestForm.contact_nom || "", onChange: function(e) { setNewDestForm(Object.assign({}, newDestForm, { contact_nom: e.target.value })); }, style: inp })
+              ),
+              React.createElement("div", null,
+                React.createElement("label", { style: { fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 } }, "Téléphone"),
+                React.createElement("input", { value: newDestForm.contact_tel || "", onChange: function(e) { setNewDestForm(Object.assign({}, newDestForm, { contact_tel: e.target.value })); }, style: inp, placeholder: "+84…" })
+              )
+            ),
+            React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
+              React.createElement("button", { onClick: function() { setNewDestContact(null); }, style: { padding: "7px 14px", background: "#f0f0f0", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13 } }, "Annuler"),
+              React.createElement("button", {
+                onClick: handleCreateDestContact,
+                disabled: newDestSaving || !newDestForm.nom,
+                style: { padding: "7px 16px", background: "#F59E0B", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13, fontWeight: 600, opacity: (newDestSaving || !newDestForm.nom) ? 0.6 : 1 }
+              }, newDestSaving ? "Création…" : "✅ Créer la fiche")
             )
           ),
           // ── Corps
@@ -4753,6 +4854,7 @@ function TachesWidget(props) {
           onClose={function() { setEmailDetailTask(null); }}
           onToggleEmail={function(id) { onToggleEmail(id); setEmailDetailTask(null); }}
           onOpenFiche={onOpenFiche}
+          onPartenaireCreated={onPartenaireCreated}
           onCreateTacheSuivi={function(payload) {
             sbInsert("taches", payload)
               .then(function(rows) {
