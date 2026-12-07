@@ -280,8 +280,13 @@ function Dashboard(props) {
   var dashToggleTache = useState([]); var toggledTaches = dashToggleTache[0]; var setToggledTaches = dashToggleTache[1];
 
   function handleDashToggle(t) {
+    // Mise à jour optimiste : retirer la tâche de la liste
     setData(function(prev) { return Object.assign({}, prev, { taches: prev.taches.filter(function(x) { return x.id !== t.id; }) }); });
-    sbUpdate("taches", t.id, { statut: "Termine" });
+    sbUpdate("taches", t.id, { statut: "Termine" }).catch(function(err) {
+      // Rollback si erreur
+      setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).concat(t) }); });
+      alert("Erreur : " + (err.message || err));
+    });
   }
 
   function handleDashToggleAction(a) {
@@ -3973,7 +3978,10 @@ function TachesWidget(props) {
       <div onClick={handleCardClick} style={{ background: "#fff", border: "1px solid " + (isLate ? "#E24B4A44" : "#e8e8e8"), borderLeft: "3px solid " + cfg.color, borderRadius: 8, padding: "10px 12px", display: "flex", gap: 10, alignItems: "flex-start", cursor: isClickable ? "pointer" : "default", transition: "box-shadow .15s" }}
         onMouseEnter={isClickable ? function(e) { e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,0,0,0.1)"; } : undefined}
         onMouseLeave={isClickable ? function(e) { e.currentTarget.style.boxShadow = "none"; } : undefined}>
-        <div onClick={function(e) { e.stopPropagation(); if (t._isAction) onToggleAction({id: t._originalId}); else if (t._isEvtTask) onToggleEvtTask({id: t._originalId}); else if (!t._isEmail) onToggle(t); }} style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 2 }} />
+        <div onClick={function(e) { e.stopPropagation(); e.preventDefault(); if (t._isAction) { onToggleAction({id: t._originalId}); } else if (t._isEvtTask) { onToggleEvtTask({id: t._originalId}); } else if (!t._isEmail) { if (onToggle) onToggle(t); } }} style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 1, display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s" }}
+          onMouseEnter={function(e) { e.currentTarget.style.background = cfg.color + "33"; }}
+          onMouseLeave={function(e) { e.currentTarget.style.background = "transparent"; }}
+        />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", lineHeight: 1.3, wordBreak: "break-word" }}>
             {t.titre}
@@ -4179,8 +4187,12 @@ function Taches(props) {
 
   function handleToggle(t) {
     var newStatut = t.statut === "Termine" ? "A faire" : "Termine";
-    sbUpdate("taches", t.id, { statut: newStatut }).then(function() {
-      setData(data.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: newStatut }) : x; }));
+    // Mise à jour optimiste immédiate
+    setData(data.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: newStatut }) : x; }));
+    sbUpdate("taches", t.id, { statut: newStatut }).catch(function(err) {
+      // Rollback si erreur Supabase
+      setData(data.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: t.statut }) : x; }));
+      alert("Erreur mise à jour : " + (err.message || err));
     });
   }
 
