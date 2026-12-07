@@ -559,18 +559,50 @@ function Dashboard(props) {
       {/* ── VUE CONTACTS À VALIDER ── */}
       {dashView === "contacts" && (function() {
         var contacts = data.contactsDetectes || [];
-        var inp = { width: "100%", padding: "7px 10px", borderRadius: 7, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" };
+        var scanningS = useState(false); var scanning = scanningS[0]; var setScanning = scanningS[1];
+        var scanDoneS = useState(false); var scanDone = scanDoneS[0]; var setScanDone = scanDoneS[1];
+
+        function doScan() {
+          setScanning(true);
+          fetch("/api/scan-contacts", { method: "POST" })
+            .then(function() {
+              return sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" });
+            })
+            .then(function(cd) {
+              setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: cd || [] }); });
+              setScanDone(true);
+            })
+            .catch(function(err) { alert("Erreur scan: " + err.message); })
+            .finally(function() { setScanning(false); });
+        }
+
+        // Scan automatique au premier affichage si aucun contact
+        useEffect(function() { if (contacts.length === 0 && !scanDone) { doScan(); } }, []);
+
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <SectionTitle>👤 Contacts à valider</SectionTitle>
-              <span style={{ fontSize: 13, color: "#888" }}>{contacts.length} contact{contacts.length > 1 ? "s" : ""} détecté{contacts.length > 1 ? "s" : ""} depuis tes emails</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {contacts.length > 0 && <span style={{ fontSize: 13, color: "#888" }}>{contacts.length} contact{contacts.length > 1 ? "s" : ""} détecté{contacts.length > 1 ? "s" : ""}</span>}
+                <button onClick={doScan} disabled={scanning} style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #e0e0e0", background: "#fff", cursor: "pointer", fontSize: 12, color: scanning ? "#aaa" : "#555" }}>{scanning ? "⟳ Scan…" : "🔍 Scanner les emails"}</button>
+              </div>
             </div>
             {contacts.length === 0 ? (
               <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e0e0e0", padding: "40px 24px", textAlign: "center" }}>
-                <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#1D9E75" }}>Aucun nouveau contact à valider</div>
-                <div style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Les nouveaux expéditeurs apparaîtront ici après le prochain sync Gmail</div>
+                {scanning ? (
+                  <div>
+                    <div style={{ fontSize: 32, marginBottom: 8 }}>⟳</div>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: "#185FA5" }}>Scan en cours…</div>
+                    <div style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Analyse de tous tes emails pour trouver les nouveaux contacts</div>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: "#1D9E75" }}>Aucun nouveau contact à valider</div>
+                    <div style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Clique "Scanner les emails" pour relancer la détection</div>
+                  </div>
+                )}
               </div>
             ) : contacts.map(function(c) {
               return React.createElement(ContactValidationCard, { key: c.id, contact: c, onCreer: function(payload) {
