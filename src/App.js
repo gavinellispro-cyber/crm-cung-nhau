@@ -218,6 +218,127 @@ function DashEvtCard(props) {
   );
 }
 
+// ── CONTACT VALIDATION CARD ───────────────────────────────────
+function ContactValidationCard(props) {
+  var c = props.contact;
+  var onCreer = props.onCreer;
+  var onIgnorer = props.onIgnorer;
+  var expandedS = useState(false); var expanded = expandedS[0]; var setExpanded = expandedS[1];
+  var savingS = useState(false); var saving = savingS[0]; var setSaving = savingS[1];
+  var formS = useState({
+    nom: c.nom || c.email || "",
+    type: "Sponsor",
+    contact_nom: c.nom || "",
+    contact_email: c.email || "",
+    contact_tel: "",
+    ville: "",
+    adresse: "",
+    statut: "Prospect",
+    notes: c.sujet ? "Détecté depuis email : " + c.sujet : "Détecté automatiquement depuis emails",
+    nombre_enfants: "",
+    montant_annuel: "",
+  });
+  var form = formS[0]; var setForm = formS[1];
+  function set(k, v) { setForm(function(prev) { return Object.assign({}, prev, { [k]: v }); }); }
+
+  var typeColors = { "Sponsor": "#1D9E75", "ONG": "#185FA5", "Ecole": "#C8102E", "Shelter": "#7B2D8B" };
+  var inp = { width: "100%", padding: "7px 10px", borderRadius: 7, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box", background: "#fafafa" };
+  var dateStr = c.date_detection ? c.date_detection.split("T")[0] : "";
+
+  return (
+    <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e0e0e0", overflow: "hidden" }}>
+      {/* Header */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 18px", cursor: "pointer", borderBottom: expanded ? "1px solid #f0f0f0" : "none" }} onClick={function() { setExpanded(!expanded); }}>
+        <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#F3F4F6", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>👤</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 14, color: "#1a1a1a" }}>{c.nom && c.nom !== c.email ? c.nom : "(nom inconnu)"}</div>
+          <div style={{ fontSize: 12, color: "#C8102E" }}>✉️ {c.email}</div>
+          {c.sujet && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>"{c.sujet.substring(0, 70)}"</div>}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+          {dateStr && <span style={{ fontSize: 11, color: "#aaa" }}>📅 {dateStr}</span>}
+          <span style={{ fontSize: 11, color: expanded ? "#C8102E" : "#888" }}>{expanded ? "▲ Réduire" : "▼ Renseigner"}</span>
+        </div>
+      </div>
+
+      {/* Formulaire inline */}
+      {expanded && (
+        <div style={{ padding: "16px 18px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Nom / Organisation *</label>
+              <input value={form.nom} onChange={function(e) { set("nom", e.target.value); }} style={inp} placeholder="ex: Belgo, Alliance Française…" />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Type *</label>
+              <select value={form.type} onChange={function(e) { set("type", e.target.value); }} style={inp}>
+                <option value="Sponsor">💼 Sponsor / Entreprise</option>
+                <option value="ONG">🤝 ONG</option>
+                <option value="Ecole">🏫 École</option>
+                <option value="Shelter">🏠 Shelter</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Nom du contact</label>
+              <input value={form.contact_nom} onChange={function(e) { set("contact_nom", e.target.value); }} style={inp} placeholder="Prénom Nom" />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Téléphone</label>
+              <input value={form.contact_tel} onChange={function(e) { set("contact_tel", e.target.value); }} style={inp} placeholder="+84 …" />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Email</label>
+              <input value={form.contact_email} onChange={function(e) { set("contact_email", e.target.value); }} style={Object.assign({}, inp, { background: "#f0f0f0" })} />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Statut</label>
+              <select value={form.statut} onChange={function(e) { set("statut", e.target.value); }} style={inp}>
+                <option value="Prospect">Prospect</option>
+                <option value="Actif">Actif</option>
+                <option value="A relancer">À relancer</option>
+              </select>
+            </div>
+            {form.type === "Sponsor" && (
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Montant annuel (VND)</label>
+                <input type="number" value={form.montant_annuel} onChange={function(e) { set("montant_annuel", e.target.value); }} style={inp} placeholder="0" />
+              </div>
+            )}
+            {form.type !== "Sponsor" && (
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Nb enfants</label>
+                <input type="number" value={form.nombre_enfants} onChange={function(e) { set("nombre_enfants", e.target.value); }} style={inp} placeholder="0" />
+              </div>
+            )}
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ fontSize: 11, fontWeight: 600, color: "#555", display: "block", marginBottom: 3 }}>Notes</label>
+            <textarea value={form.notes} onChange={function(e) { set("notes", e.target.value); }} style={Object.assign({}, inp, { resize: "vertical", minHeight: 55 })} />
+          </div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button onClick={onIgnorer} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #e0e0e0", background: "#fff", color: "#888", cursor: "pointer", fontSize: 13 }}>🚫 Ignorer</button>
+            <button disabled={saving || !form.nom.trim()} onClick={function() {
+              if (!form.nom.trim()) { alert("Le nom est requis"); return; }
+              setSaving(true);
+              var payload = {
+                nom: form.nom.trim(), type: form.type,
+                contact_nom: form.contact_nom, contact_email: form.contact_email,
+                contact_tel: form.contact_tel, statut: form.statut,
+                notes: form.notes, ville: form.ville || null,
+                nombre_enfants: form.nombre_enfants ? parseInt(form.nombre_enfants) : null,
+                montant_annuel: form.montant_annuel ? parseFloat(form.montant_annuel) : 0,
+              };
+              onCreer(payload);
+            }} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: saving ? "#aaa" : "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+              {saving ? "Création…" : "✅ Créer la fiche"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── DASHBOARD ─────────────────────────────────────────────────
 function Dashboard(props) {
   var setTab = props.setTab || function() {};
@@ -383,46 +504,11 @@ function Dashboard(props) {
           🔁 Relances
           {nbRelances > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbRelances > 9 ? "9+" : nbRelances}</span>}
         </button>
+        <button onClick={function() { setDashView("contacts"); }} style={{ position: "relative", padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "contacts" ? "#C8102E" : "transparent", color: dashView === "contacts" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "contacts" ? 600 : 400 }}>
+          👤 Contacts
+          {(data.contactsDetectes || []).length > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#F59E0B", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{(data.contactsDetectes || []).length > 9 ? "9+" : (data.contactsDetectes || []).length}</span>}
+        </button>
       </div>
-      {/* ── Bannière nouveaux contacts détectés ── */}
-      {(data.contactsDetectes || []).length > 0 && (function() {
-        var contacts = data.contactsDetectes || [];
-        return (
-          <div style={{ background: "#FFF8E7", border: "1px solid #F59E0B44", borderRadius: 12, padding: "14px 18px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 18 }}>🆕</span>
-              <span style={{ fontWeight: 700, fontSize: 14, color: "#92400E" }}>{contacts.length} nouveau{contacts.length > 1 ? "x" : ""} contact{contacts.length > 1 ? "s" : ""} détecté{contacts.length > 1 ? "s" : ""}</span>
-              <span style={{ fontSize: 12, color: "#B45309" }}>— Voulez-vous créer leurs fiches partenaires ?</span>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {contacts.map(function(c) {
-                return (
-                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", borderRadius: 8, padding: "10px 14px", border: "1px solid #F59E0B22" }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: "#1a1a1a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.nom || c.email}</div>
-                      <div style={{ fontSize: 11, color: "#888", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>✉️ {c.email}{c.sujet ? " · " + c.sujet.substring(0, 50) : ""}</div>
-                    </div>
-                    <button onClick={function() {
-                      var payload = { nom: c.nom || c.email, type: "Sponsor", contact_nom: c.nom || "", contact_email: c.email, contact_tel: "", statut: "Prospect", notes: "Contact créé automatiquement depuis email" };
-                      sbInsert("partenaires", payload).then(function(rows) {
-                        var newP = rows && rows[0];
-                        if (!newP) return;
-                        sbUpdate("contacts_detectes", c.id, { ignored: true });
-                        setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP), contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
-                        setDashFicheId(newP.id);
-                      }).catch(function(err) { alert("Erreur: " + err.message); });
-                    }} style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>+ Créer fiche</button>
-                    <button onClick={function() {
-                      sbUpdate("contacts_detectes", c.id, { ignored: true });
-                      setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
-                    }} style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid #e0e0e0", background: "#fff", color: "#888", cursor: "pointer", fontSize: 12, whiteSpace: "nowrap" }}>Ignorer</button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
         <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
       </div>
@@ -469,6 +555,40 @@ function Dashboard(props) {
           </div>
         )}
       </div>
+
+      {/* ── VUE CONTACTS À VALIDER ── */}
+      {dashView === "contacts" && (function() {
+        var contacts = data.contactsDetectes || [];
+        var inp = { width: "100%", padding: "7px 10px", borderRadius: 7, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" };
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <SectionTitle>👤 Contacts à valider</SectionTitle>
+              <span style={{ fontSize: 13, color: "#888" }}>{contacts.length} contact{contacts.length > 1 ? "s" : ""} détecté{contacts.length > 1 ? "s" : ""} depuis tes emails</span>
+            </div>
+            {contacts.length === 0 ? (
+              <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e0e0e0", padding: "40px 24px", textAlign: "center" }}>
+                <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "#1D9E75" }}>Aucun nouveau contact à valider</div>
+                <div style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Les nouveaux expéditeurs apparaîtront ici après le prochain sync Gmail</div>
+              </div>
+            ) : contacts.map(function(c) {
+              return React.createElement(ContactValidationCard, { key: c.id, contact: c, onCreer: function(payload) {
+                sbInsert("partenaires", payload).then(function(rows) {
+                  var newP = rows && rows[0];
+                  if (!newP) return;
+                  sbUpdate("contacts_detectes", c.id, { ignored: true });
+                  setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP), contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
+                  setDashFicheId(newP.id);
+                }).catch(function(err) { alert("Erreur: " + err.message); });
+              }, onIgnorer: function() {
+                sbUpdate("contacts_detectes", c.id, { ignored: true });
+                setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); });
+              }});
+            })}
+          </div>
+        );
+      })()}
 
       <div style={{ display: ["general","evtMois","evtAnnee","part_ONG","part_Shelter","part_Ecole","part_Sponsor","coaches","retard","actions","relances"].indexOf(dashView) >= 0 ? "flex" : "none", flexDirection: "column", gap: 20 }}>
 
