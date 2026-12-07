@@ -280,13 +280,21 @@ function Dashboard(props) {
   var dashToggleTache = useState([]); var toggledTaches = dashToggleTache[0]; var setToggledTaches = dashToggleTache[1];
 
   function handleDashToggle(t) {
+    console.log("[toggle] id=", t.id, "statut=", t.statut, "type=", typeof t.id);
+    if (!t.id || typeof t.id !== "string") { console.error("[toggle] id invalide", t); return; }
     // Mise à jour optimiste : retirer la tâche de la liste
-    setData(function(prev) { return Object.assign({}, prev, { taches: prev.taches.filter(function(x) { return x.id !== t.id; }) }); });
-    sbUpdate("taches", t.id, { statut: "Termine" }).catch(function(err) {
-      // Rollback si erreur
-      setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).concat(t) }); });
-      alert("Erreur : " + (err.message || err));
+    setData(function(prev) {
+      var newTaches = (prev.taches || []).filter(function(x) { return x.id !== t.id; });
+      console.log("[toggle] avant:", prev.taches ? prev.taches.length : 0, "après:", newTaches.length);
+      return Object.assign({}, prev, { taches: newTaches });
     });
+    sbUpdate("taches", t.id, { statut: "Termine" })
+      .then(function() { console.log("[toggle] Supabase OK"); })
+      .catch(function(err) {
+        console.error("[toggle] Supabase erreur:", err.message);
+        setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).concat(t) }); });
+        alert("Erreur : " + (err.message || err));
+      });
   }
 
   function handleDashToggleAction(a) {
@@ -4186,14 +4194,17 @@ function Taches(props) {
   }
 
   function handleToggle(t) {
+    console.log("[toggle/taches] id=", t.id, "statut=", t.statut);
     var newStatut = t.statut === "Termine" ? "A faire" : "Termine";
     // Mise à jour optimiste immédiate
-    setData(data.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: newStatut }) : x; }));
-    sbUpdate("taches", t.id, { statut: newStatut }).catch(function(err) {
-      // Rollback si erreur Supabase
-      setData(data.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: t.statut }) : x; }));
-      alert("Erreur mise à jour : " + (err.message || err));
-    });
+    setData(function(prev) { return prev.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: newStatut }) : x; }); });
+    sbUpdate("taches", t.id, { statut: newStatut })
+      .then(function() { console.log("[toggle/taches] Supabase OK"); })
+      .catch(function(err) {
+        console.error("[toggle/taches] erreur:", err.message);
+        setData(function(prev) { return prev.map(function(x) { return x.id === t.id ? Object.assign({}, x, { statut: t.statut }) : x; }); });
+        alert("Erreur mise à jour : " + (err.message || err));
+      });
   }
 
   function handleCreatePartenaire() {
