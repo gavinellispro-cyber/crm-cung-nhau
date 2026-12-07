@@ -3691,6 +3691,29 @@ var PRIORITE_CONFIG = {
 
 var THEMES_RCN = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Impact social","Finance et conformité","Protection et assurances","Autre"];
 
+// Auto-détection du thème par mots-clés dans le titre/description
+var THEME_KEYWORDS = [
+  { theme: "Partenariats",           kw: ["sponsor","partenaire","partenariat","partnership","mécénat","donation","don ","accord","contrat","convention","fundrais"] },
+  { theme: "Finance et conformité",  kw: ["facture","invoice","paiement","virement","budget","finance","compta","dépense","revenu","cotisation","frais","remboursement","trésor","audit","fiscal","tax","bilan"] },
+  { theme: "Gouvernance",            kw: ["ag ","assemblée","réunion bureau","réunion conseil","statut","ca ","conseil d","vote","délibération","gouvernance","procès-verbal","pv ","rapport annuel"] },
+  { theme: "Programmes",             kw: ["académie","academy","entraînement","session","match","tournoi","compétition","programme","planning","stage","formation","joueur","enfant","geckos","école de rugby"] },
+  { theme: "Coachs",                 kw: ["coach","entraineur","staff","bénévole","volunteer","recrutement coach"] },
+  { theme: "Communication",          kw: ["email","mail","réseaux","instagram","facebook","post","newsletter","communiqué","presse","communication","message","whatsapp","appel"] },
+  { theme: "Impact social",          kw: ["impact","social","communauté","inclusion","handicap","diversité","csg","shelter","ong","école partenaire","enfant défavoris"] },
+  { theme: "Protection et assurances", kw: ["assurance","protection","licence","ffr","fédération","visa","légal","juridique","contrat travail"] },
+];
+
+function autoDetectTheme(titre, description) {
+  var text = ((titre || "") + " " + (description || "")).toLowerCase();
+  for (var i = 0; i < THEME_KEYWORDS.length; i++) {
+    var entry = THEME_KEYWORDS[i];
+    for (var j = 0; j < entry.kw.length; j++) {
+      if (text.includes(entry.kw[j])) return entry.theme;
+    }
+  }
+  return null;
+}
+
 function parseTacheDesc(t) {
   if (!t.description) return {};
   try { var d = JSON.parse(t.description); return d && typeof d === "object" ? d : {}; } catch(e) { return {}; }
@@ -3906,7 +3929,21 @@ function TaskCard(props) {
         {!t._interlocuteur && t.description && !t.description.startsWith("{") && <div style={{ fontSize: 11, color: "#888", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.description}</div>}
         {t._suivi && <div style={{ fontSize: 11, color: "#1D9E75", marginTop: 3, background: "#1D9E7511", borderRadius: 4, padding: "2px 6px", display: "inline-block" }}>📝 {t._suivi.length > 60 ? t._suivi.substring(0, 60) + "…" : t._suivi}</div>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5 }}>
-          {t._theme && <span style={{ fontSize: 10, background: "#185FA511", color: "#185FA5", borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>{t._theme}</span>}
+          {t._theme && (function() {
+            var themeColors = {
+              "Partenariats":             { bg: "#1D9E7515", color: "#1D9E75" },
+              "Finance et conformité":    { bg: "#BA751715", color: "#BA7517" },
+              "Gouvernance":              { bg: "#7B2D8B15", color: "#7B2D8B" },
+              "Programmes":              { bg: "#C8102E15", color: "#C8102E" },
+              "Coachs":                   { bg: "#185FA515", color: "#185FA5" },
+              "Communication":            { bg: "#0EA5E915", color: "#0369A1" },
+              "Impact social":            { bg: "#16A34A15", color: "#16A34A" },
+              "Protection et assurances": { bg: "#71717A15", color: "#52525B" },
+              "Autre":                    { bg: "#e0e0e020", color: "#888" },
+            };
+            var tc = themeColors[t._theme] || { bg: "#185FA511", color: "#185FA5" };
+            return <span style={{ fontSize: 10, background: tc.bg, color: tc.color, borderRadius: 10, padding: "1px 7px", fontWeight: 600 }}>{t._theme}</span>;
+          })()}
           {t._priorite_code && <span style={{ fontSize: 10, background: cfg.bg, color: cfg.color, borderRadius: 10, padding: "1px 7px", fontWeight: 700, border: "1px solid " + cfg.color + "44" }}>{t._priorite_code}</span>}
           {t.date_echeance && <span style={{ fontSize: 11, color: isLate ? "#E24B4A" : "#888" }}>📅 {t.date_echeance}{isLate ? " ⚠️" : ""}</span>}
           {t.assigne_a && <span style={{ fontSize: 11, color: "#C8102E", fontWeight: 500 }}>→ {t.assigne_a}</span>}
@@ -4002,11 +4039,22 @@ function TachesWidget(props) {
     .concat(evtTasks.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Confirme"; }))
     .concat(emailTasks);
 
-  // Enrich taches with parsed JSON meta (non-email items)
+  // Enrich taches with parsed JSON meta + auto-détection du thème
   allItems = allItems.map(function(t) {
-    if (t._isEmail || t._isAction || t._isEvtTask) return t;
+    if (t._isEmail) return t; // thème "Communication" déjà fixé
+    if (t._isAction) {
+      // Thème des actions selon leur type
+      var actionThemeMap = { "Email": "Communication", "Appel": "Communication", "RDV": "Partenariats", "Visite terrain": "Partenariats", "Autre": "Autre" };
+      var detectedTheme = actionThemeMap[t._actionType] || autoDetectTheme(t.titre, t.description) || "Partenariats";
+      return Object.assign({}, t, { _theme: t._theme || detectedTheme });
+    }
+    if (t._isEvtTask) {
+      var evtTheme = autoDetectTheme(t.titre, t.description) || "Programmes";
+      return Object.assign({}, t, { _theme: t._theme || evtTheme });
+    }
     var meta = parseTacheDesc(t);
-    return Object.assign({}, t, { _theme: meta.theme || null, _interlocuteur: meta.interlocuteur || null, _priorite_code: meta.priorite_code || null, _commentaires: meta.commentaires || null, _suivi: meta.suivi || null });
+    var theme = meta.theme || autoDetectTheme(t.titre, t.description) || null;
+    return Object.assign({}, t, { _theme: theme, _interlocuteur: meta.interlocuteur || null, _priorite_code: meta.priorite_code || null, _commentaires: meta.commentaires || null, _suivi: meta.suivi || null });
   });
 
   // Apply filters
