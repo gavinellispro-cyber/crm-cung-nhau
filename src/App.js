@@ -3867,7 +3867,7 @@ function TaskCard(props) {
       var fromName = emailMatch ? fromRaw.split("<")[0].trim() : fromRaw;
       var matchedPart = partenaires.find(function(p) { return p.contact_email && p.contact_email.toLowerCase() === fromEmail; });
       if (matchedPart) { onOpenFiche(matchedPart.id); }
-      else { setNewPartFromEmail(t); setNewPartForm({ nom: fromName || fromEmail, type: "Contact", contact_nom: fromName || "", contact_email: fromEmail || "", contact_tel: "", statut: "Actif", notes: "Contact créé depuis email : " + (t.titre || "") }); }
+      else { setNewPartFromEmail(t); setNewPartForm({ nom: fromName || fromEmail, type: "Sponsor", contact_nom: fromName || "", contact_email: fromEmail || "", contact_tel: "", statut: "Actif", notes: "Contact créé depuis email : " + (t.titre || "") }); }
       return;
     }
     if (t._isAction || t._isEvtTask) return;
@@ -4118,13 +4118,11 @@ function TachesWidget(props) {
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: "#555", display: "block", marginBottom: 4 }}>Type</label>
-                <select value={newPartForm.type || "Contact"} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { type: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }}>
-                  <option value="Contact">Contact</option>
+                <select value={newPartForm.type || "Sponsor"} onChange={function(e) { setNewPartForm(Object.assign({}, newPartForm, { type: e.target.value })); }} style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #e0e0e0", fontSize: 13, boxSizing: "border-box" }}>
+                  <option value="Sponsor">Sponsor / Entreprise</option>
                   <option value="ONG">ONG</option>
-                  <option value="Entreprise">Entreprise</option>
-                  <option value="Institution">Institution</option>
-                  <option value="Fédération">Fédération</option>
-                  <option value="Autre">Autre</option>
+                  <option value="Ecole">École</option>
+                  <option value="Shelter">Shelter</option>
                 </select>
               </div>
               <div>
@@ -4139,7 +4137,7 @@ function TachesWidget(props) {
                 setNewPartSaving(true);
                 var payload = {
                   nom: newPartForm.nom.trim(),
-                  type: newPartForm.type || "Contact",
+                  type: newPartForm.type || "Sponsor",
                   contact_nom: newPartForm.contact_nom || "",
                   contact_email: newPartForm.contact_email || "",
                   contact_tel: newPartForm.contact_tel || "",
