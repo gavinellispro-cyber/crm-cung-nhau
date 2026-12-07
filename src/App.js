@@ -3986,10 +3986,11 @@ function TachesWidget(props) {
       <div onClick={handleCardClick} style={{ background: "#fff", border: "1px solid " + (isLate ? "#E24B4A44" : "#e8e8e8"), borderLeft: "3px solid " + cfg.color, borderRadius: 8, padding: "10px 12px", display: "flex", gap: 10, alignItems: "flex-start", cursor: isClickable ? "pointer" : "default", transition: "box-shadow .15s" }}
         onMouseEnter={isClickable ? function(e) { e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,0,0,0.1)"; } : undefined}
         onMouseLeave={isClickable ? function(e) { e.currentTarget.style.boxShadow = "none"; } : undefined}>
-        <div onClick={function(e) { e.stopPropagation(); e.preventDefault(); if (t._isAction) { onToggleAction({id: t._originalId}); } else if (t._isEvtTask) { onToggleEvtTask({id: t._originalId}); } else if (!t._isEmail) { if (onToggle) onToggle(t); } }} style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 1, display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s" }}
+        <button onClick={function(e) { e.stopPropagation(); e.preventDefault(); if (t._isAction) { onToggleAction({id: t._originalId}); } else if (t._isEvtTask) { onToggleEvtTask({id: t._originalId}); } else if (!t._isEmail) { if (onToggle) onToggle(t); } }} style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid " + cfg.color, background: "transparent", flexShrink: 0, cursor: "pointer", marginTop: 1, padding: 0, outline: "none", transition: "background 0.15s" }}
           onMouseEnter={function(e) { e.currentTarget.style.background = cfg.color + "33"; }}
           onMouseLeave={function(e) { e.currentTarget.style.background = "transparent"; }}
-        />
+          title="Marquer comme terminée"
+        ></button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", lineHeight: 1.3, wordBreak: "break-word" }}>
             {t.titre}
