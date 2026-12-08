@@ -275,85 +275,176 @@ function WeeklyReport(props) {
     return p ? p.nom : null;
   }
 
+  function getCommentaire(t) {
+    if (!t.description) return null;
+    try { var d = JSON.parse(t.description); return (d && d.commentaires) ? d.commentaires : null; } catch(e) { return null; }
+  }
+
+  // Calcul avancement : terminé=100%, commentaire présent=30%, sinon 0%
+  function getAvancement(t) {
+    if (t.statut === "Termine") return 100;
+    if (getCommentaire(t)) return 30;
+    return 0;
+  }
+
   function formatDate(str) {
     if (!str) return "—";
     var d = new Date(str);
     return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
   }
 
+  function escHtml(s) {
+    return (s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  // Regrouper TOUTES les tâches actives par partenaire
+  var tachesActives = taches.filter(function(t) { return t.statut !== "Annule"; });
+  var byPartenaire = {};
+  tachesActives.forEach(function(t) {
+    var key = t.partenaire_id || "__sans__";
+    if (!byPartenaire[key]) byPartenaire[key] = [];
+    byPartenaire[key].push(t);
+  });
+  // Trier : partenaires avec le plus de tâches en premier, "__sans__" à la fin
+  var partKeys = Object.keys(byPartenaire).filter(function(k) { return k !== "__sans__"; })
+    .sort(function(a, b) { return byPartenaire[b].length - byPartenaire[a].length; });
+  if (byPartenaire["__sans__"]) partKeys.push("__sans__");
+
+  function tacheRowHTML(t, showPartenaire) {
+    var comm = getCommentaire(t);
+    var avc = getAvancement(t);
+    var avcColor = avc === 100 ? "#1D9E75" : avc > 0 ? "#F59E0B" : "#e0e0e0";
+    var avcFill = avc === 100 ? "#1D9E75" : avc > 0 ? "#F59E0B" : "#ccc";
+    var statBadge = t.statut === "Termine"
+      ? '<span class="badge ok">Terminé</span>'
+      : (t.date_echeance && t.date_echeance < todayStr ? '<span class="badge retard">En retard</span>' : '<span class="badge encours">En cours</span>');
+    var row = '<tr>';
+    row += '<td><strong>' + escHtml(t.titre || "Sans titre") + '</strong>';
+    if (comm) row += '<div class="comment">' + escHtml(comm) + '</div>';
+    row += '</td>';
+    if (showPartenaire) row += '<td>' + escHtml(getNom(t) || "—") + '</td>';
+    row += '<td>' + escHtml(t._theme || "—") + '</td>';
+    row += '<td>' + formatDate(t.date_echeance) + '</td>';
+    row += '<td>' + statBadge + '</td>';
+    row += '<td><div class="pct-wrap"><div class="pct-bar"><div class="pct-fill" style="width:' + avc + '%;background:' + avcFill + ';"></div></div><span class="pct-label">' + avc + '%</span></div></td>';
+    row += '</tr>';
+    return row;
+  }
+
   function printReport() {
     var w = window.open("", "_blank");
     var semaine = "Semaine du " + formatDate(mondayStr) + " au " + formatDate(sundayStr);
-    var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report RCN – ' + semaine + '</title><style>' +
-      'body{font-family:Arial,sans-serif;max-width:800px;margin:40px auto;color:#1a1a1a;font-size:14px;}' +
-      'h1{color:#C8102E;font-size:22px;margin-bottom:4px;}' +
-      '.subtitle{color:#888;font-size:13px;margin-bottom:28px;}' +
-      'h2{font-size:15px;color:#C8102E;border-bottom:2px solid #C8102E;padding-bottom:4px;margin-top:28px;}' +
-      'table{width:100%;border-collapse:collapse;margin-top:8px;}' +
-      'th{background:#f5f5f5;text-align:left;padding:7px 10px;font-size:12px;color:#555;border-bottom:1px solid #ddd;}' +
-      'td{padding:7px 10px;border-bottom:1px solid #f0f0f0;font-size:13px;}' +
-      'tr:last-child td{border-bottom:none;}' +
-      '.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;}' +
-      '.retard{background:#FEE2E2;color:#A32D2D;}' +
-      '.ok{background:#D1FAE5;color:#1D9E75;}' +
-      '.new{background:#FEF3C7;color:#92400E;}' +
-      '.pct-bar{background:#e0e0e0;border-radius:4px;height:8px;width:120px;display:inline-block;vertical-align:middle;margin-left:8px;}' +
-      '.pct-fill{background:#1D9E75;border-radius:4px;height:8px;display:block;}' +
-      '@media print{button{display:none;}}' +
-      '</style></head><body>' +
-      '<button onclick="window.print()" style="float:right;padding:8px 18px;background:#C8102E;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Imprimer</button>' +
-      '<h1>📋 Report hebdomadaire – Rugby Cung Nhau</h1>' +
-      '<div class="subtitle">' + semaine + ' · Généré le ' + now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }) + '</div>';
+    var css = [
+      'body{font-family:Arial,sans-serif;max-width:900px;margin:40px auto;color:#1a1a1a;font-size:13px;}',
+      'h1{color:#C8102E;font-size:22px;margin-bottom:4px;}',
+      '.subtitle{color:#888;font-size:13px;margin-bottom:28px;}',
+      'h2{font-size:15px;color:#C8102E;border-bottom:2px solid #C8102E;padding-bottom:4px;margin-top:32px;}',
+      'h3{font-size:14px;color:#1a1a1a;margin:20px 0 8px;padding:8px 12px;background:#f5f5f5;border-left:3px solid #C8102E;border-radius:0 6px 6px 0;}',
+      'table{width:100%;border-collapse:collapse;margin-top:4px;}',
+      'th{background:#f9f9f9;text-align:left;padding:7px 10px;font-size:11px;color:#555;border-bottom:2px solid #e0e0e0;white-space:nowrap;}',
+      'td{padding:8px 10px;border-bottom:1px solid #f0f0f0;font-size:12px;vertical-align:top;}',
+      'tr:last-child td{border-bottom:none;}',
+      '.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;}',
+      '.retard{background:#FEE2E2;color:#A32D2D;}',
+      '.ok{background:#D1FAE5;color:#1D9E75;}',
+      '.new{background:#FEF3C7;color:#92400E;}',
+      '.encours{background:#DBEAFE;color:#1D4ED8;}',
+      '.comment{font-size:11px;color:#555;margin-top:4px;padding:4px 8px;background:#f8f8f8;border-left:2px solid #C8102E;border-radius:2px;font-style:italic;}',
+      '.pct-wrap{display:flex;align-items:center;gap:6px;}',
+      '.pct-bar{background:#e0e0e0;border-radius:4px;height:7px;width:80px;flex-shrink:0;}',
+      '.pct-fill{border-radius:4px;height:7px;}',
+      '.pct-label{font-size:11px;color:#555;white-space:nowrap;}',
+      '.part-meta{font-size:11px;color:#888;margin-bottom:4px;}',
+      '@media print{button{display:none;}.no-break{page-break-inside:avoid;}}',
+    ].join('');
 
-    // Section 1 : Tâches terminées
+    var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report RCN – ' + semaine + '</title><style>' + css + '</style></head><body>';
+    html += '<button onclick="window.print()" style="float:right;padding:8px 18px;background:#C8102E;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Imprimer</button>';
+    html += '<h1>📋 Report hebdomadaire – Rugby Cung Nhau</h1>';
+    html += '<div class="subtitle">' + semaine + ' · Généré le ' + now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }) + '</div>';
+
+    // ── KPI résumé
+    html += '<h2>📊 Résumé de la semaine</h2>';
+    html += '<table><tr><th>Terminées cette semaine</th><th>En retard</th><th>En cours</th><th>Nouvelles</th></tr>';
+    html += '<tr>';
+    html += '<td><span class="badge ok">' + terminesCetteSemaine.length + '</span></td>';
+    html += '<td><span class="badge retard">' + enRetard.length + '</span></td>';
+    html += '<td><span class="badge encours">' + enCours.length + '</span></td>';
+    html += '<td><span class="badge new">' + nouvellesCetteSemaine.length + '</span></td>';
+    html += '</tr></table>';
+
+    // ── Section 1 : Terminées cette semaine
     html += '<h2>✅ Tâches terminées cette semaine (' + terminesCetteSemaine.length + ')</h2>';
     if (terminesCetteSemaine.length === 0) {
       html += '<p style="color:#888;font-style:italic">Aucune tâche terminée cette semaine.</p>';
     } else {
-      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Terminée le</th></tr>';
+      html += '<table><tr><th>Tâche / Commentaire</th><th>Partenaire</th><th>Thème</th><th>Terminée le</th></tr>';
       terminesCetteSemaine.forEach(function(t) {
-        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge ok">' + formatDate(t.date_completion) + '</span></td></tr>';
+        var comm = getCommentaire(t);
+        html += '<tr><td><strong>' + escHtml(t.titre || "Sans titre") + '</strong>';
+        if (comm) html += '<div class="comment">' + escHtml(comm) + '</div>';
+        html += '</td><td>' + escHtml(getNom(t) || "—") + '</td><td>' + escHtml(t._theme || "—") + '</td><td><span class="badge ok">' + formatDate(t.date_completion) + '</span></td></tr>';
       });
       html += '</table>';
     }
 
-    // Section 2 : En retard
+    // ── Section 2 : En retard
     html += '<h2>🔴 Tâches en retard (' + enRetard.length + ')</h2>';
     if (enRetard.length === 0) {
       html += '<p style="color:#888;font-style:italic">Aucun retard 🎉</p>';
     } else {
-      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Échéance</th></tr>';
-      enRetard.forEach(function(t) {
-        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge retard">' + formatDate(t.date_echeance) + '</span></td></tr>';
-      });
+      html += '<table><tr><th>Tâche / Commentaire</th><th>Partenaire</th><th>Thème</th><th>Échéance</th><th>Avancement</th></tr>';
+      enRetard.forEach(function(t) { html += tacheRowHTML(t, true); });
       html += '</table>';
     }
 
-    // Section 3 : En cours
+    // ── Section 3 : En cours
     html += '<h2>🔵 Tâches en cours (' + enCours.length + ')</h2>';
     if (enCours.length === 0) {
       html += '<p style="color:#888;font-style:italic">Aucune tâche en cours.</p>';
     } else {
-      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Échéance</th><th>Priorité</th></tr>';
-      enCours.forEach(function(t) {
-        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td>' + formatDate(t.date_echeance) + '</td><td>' + (t.priorite || "—") + '</td></tr>';
-      });
+      html += '<table><tr><th>Tâche / Commentaire</th><th>Partenaire</th><th>Thème</th><th>Échéance</th><th>Statut</th><th>Avancement</th></tr>';
+      enCours.forEach(function(t) { html += tacheRowHTML(t, true); });
       html += '</table>';
     }
 
-    // Section 4 : Nouvelles tâches
+    // ── Section 4 : Nouvelles cette semaine
     html += '<h2>🆕 Nouvelles tâches cette semaine (' + nouvellesCetteSemaine.length + ')</h2>';
     if (nouvellesCetteSemaine.length === 0) {
       html += '<p style="color:#888;font-style:italic">Aucune nouvelle tâche créée cette semaine.</p>';
     } else {
-      html += '<table><tr><th>Tâche</th><th>Partenaire</th><th>Thème</th><th>Créée le</th></tr>';
+      html += '<table><tr><th>Tâche / Commentaire</th><th>Partenaire</th><th>Thème</th><th>Créée le</th></tr>';
       nouvellesCetteSemaine.forEach(function(t) {
-        html += '<tr><td>' + (t.titre || "Sans titre") + '</td><td>' + (getNom(t) || "—") + '</td><td>' + (t._theme || "—") + '</td><td><span class="badge new">' + formatDate(t.created_at) + '</span></td></tr>';
+        var comm = getCommentaire(t);
+        html += '<tr><td><strong>' + escHtml(t.titre || "Sans titre") + '</strong>';
+        if (comm) html += '<div class="comment">' + escHtml(comm) + '</div>';
+        html += '</td><td>' + escHtml(getNom(t) || "—") + '</td><td>' + escHtml(t._theme || "—") + '</td><td><span class="badge new">' + formatDate(t.created_at) + '</span></td></tr>';
       });
       html += '</table>';
     }
 
-    // Section 5 : Avancement par thème
+    // ── Section 5 : Par partenaire
+    html += '<h2>🏢 Tâches par partenaire</h2>';
+    partKeys.forEach(function(key) {
+      var list = byPartenaire[key];
+      var p = key === "__sans__" ? null : partenaires.find(function(x) { return x.id === key; });
+      var partNom = p ? p.nom : "⚠️ Sans partenaire assigné";
+      var partType = p ? p.type : "";
+      var partStatut = p ? p.statut : "";
+      var termCount = list.filter(function(t) { return t.statut === "Termine"; }).length;
+      var totalCount = list.length;
+      var partPct = totalCount > 0 ? Math.round(termCount / totalCount * 100) : 0;
+      html += '<div class="no-break"><h3>' + escHtml(partNom);
+      if (partType) html += ' <span style="font-size:12px;color:#888;font-weight:400;">— ' + escHtml(partType) + '</span>';
+      if (partStatut) html += ' <span style="font-size:11px;color:#888;font-weight:400;margin-left:8px;">' + escHtml(partStatut) + '</span>';
+      html += '</h3>';
+      html += '<div class="part-meta">' + termCount + '/' + totalCount + ' tâches terminées · avancement global ' + partPct + '%</div>';
+      html += '<table><tr><th>Tâche / Commentaire</th><th>Thème</th><th>Échéance</th><th>Statut</th><th>Avancement</th></tr>';
+      list.forEach(function(t) { html += tacheRowHTML(t, false); });
+      html += '</table></div>';
+    });
+
+    // ── Section 6 : Avancement par thème
     html += '<h2>📊 Avancement par thème</h2>';
     var themeKeys = Object.keys(byTheme);
     if (themeKeys.length === 0) {
@@ -363,9 +454,9 @@ function WeeklyReport(props) {
       themeKeys.forEach(function(th) {
         var d = byTheme[th];
         var pct = d.total > 0 ? Math.round(d.done / d.total * 100) : 0;
-        html += '<tr><td>' + th + '</td><td>' + d.done + ' / ' + d.total + '</td><td>' +
-          '<span class="pct-bar"><span class="pct-fill" style="width:' + pct + '%"></span></span>' +
-          ' <span style="font-size:12px;color:#555;">' + pct + '%</span></td></tr>';
+        html += '<tr><td>' + escHtml(th) + '</td><td>' + d.done + ' / ' + d.total + '</td><td>' +
+          '<div class="pct-wrap"><div class="pct-bar"><div class="pct-fill" style="width:' + pct + '%;background:#1D9E75;"></div></div>' +
+          '<span class="pct-label">' + pct + '%</span></div></td></tr>';
       });
       html += '</table>';
     }
