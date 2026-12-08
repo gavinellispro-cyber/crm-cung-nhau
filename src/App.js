@@ -223,6 +223,11 @@ function WeeklyReport(props) {
   var taches = props.taches || [];
   var partenaires = props.partenaires || [];
 
+  // ── États — déclarés EN PREMIER avant tout calcul ──────────────
+  var [filterThemeReport, setFilterThemeReport] = React.useState("Tous");
+  var [groupMode, setGroupMode] = React.useState("theme");
+  var [expandedGroups, setExpandedGroups] = React.useState({});
+
   // Calcul des bornes de la semaine (lundi–dimanche)
   var now = new Date();
   var dayOfWeek = now.getDay(); // 0=dim, 1=lun...
@@ -256,11 +261,6 @@ function WeeklyReport(props) {
   function matchTheme(t) {
     if (filterThemeReport === "Tous") return true;
     return (t._theme || "Autre") === filterThemeReport;
-  }
-  // DEBUG — à retirer
-  if (filterThemeReport !== "Tous") {
-    var debugInfo = "Filtre: " + filterThemeReport + "\nTâches trouvées: " + tachesEnrichies.filter(matchTheme).length + "/" + tachesEnrichies.length + "\n\nThèmes détectés:\n" + tachesEnrichies.slice(0, 15).map(function(t){ return "• " + (t.titre||"?").slice(0,30) + " → " + (t._theme||"null"); }).join("\n");
-    alert(debugInfo);
   }
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
@@ -508,10 +508,7 @@ function WeeklyReport(props) {
 
   var STATUT_COLORS = { "Termine": "#1D9E75", "A faire": "#3B82F6", "Confirme": "#8B5CF6" };
 
-  // ── État local pour le mode d'affichage des tâches ──────────────
-  var [groupMode, setGroupMode] = React.useState("theme"); // "statut" | "theme" | "partenaire"
-  var [expandedGroups, setExpandedGroups] = React.useState({});
-  var [filterThemeReport, setFilterThemeReport] = React.useState("Tous");
+  // (états déplacés en tête de composant)
 
   function toggleGroup(key) {
     setExpandedGroups(function(prev) {
