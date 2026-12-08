@@ -1019,13 +1019,13 @@ function Dashboard(props) {
 
   // Modal nouvelle tâche (géré dans le Dashboard)
   var tModal = useState(false); var tacheModal = tModal[0]; var setTacheModal = tModal[1];
-  var TEMPTY = { titre: "", description: "", theme: "", interlocuteur: "", priorite: "Haute", date_echeance: "", assigne_par: "", assigne_a: "Gavin", partenaire_id: "", partenaire_nom_temp: "" };
+  var TEMPTY = { titre: "", description: "", theme: "", interlocuteur: "", priorite: "Haute", date_echeance: "", assigne_par: "", assigne_a: "Gavin", partenaire_id: "", partenaire_nom_temp: "", commentaires: "" };
   var tForm = useState(TEMPTY); var tacheForm = tForm[0]; var setTacheForm = tForm[1];
   var tSearch = useState(""); var partSearch = tSearch[0]; var setPartSearch = tSearch[1];
   var tDrop = useState(false); var showDrop = tDrop[0]; var setShowDrop = tDrop[1];
   function tset(k, v) { setTacheForm(Object.assign({}, tacheForm, { [k]: v })); }
   function handleAddTache() {
-    var meta = JSON.stringify({ theme: tacheForm.theme || null, interlocuteur: tacheForm.interlocuteur || null, priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[tacheForm.priorite] || "P2", commentaires: null });
+    var meta = JSON.stringify({ theme: tacheForm.theme || null, interlocuteur: tacheForm.interlocuteur || null, priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[tacheForm.priorite] || "P2", commentaires: tacheForm.commentaires || null });
     var payload = { titre: tacheForm.titre, description: meta, priorite: tacheForm.priorite, statut: "A faire", date_echeance: tacheForm.date_echeance || null, assigne_par: tacheForm.assigne_par, assigne_a: tacheForm.assigne_a, partenaire_id: tacheForm.partenaire_id || null, partenaire_nom_temp: tacheForm.partenaire_nom_temp || null };
     sbInsert("taches", payload).then(function(rows) {
       setData(Object.assign({}, data, { taches: [rows[0]].concat(data.taches || []) }));
@@ -1498,6 +1498,9 @@ function Dashboard(props) {
               </div>
             )}
           </div>
+        </Field>
+        <Field label="💬 Commentaire (visible dans le report)">
+          <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit" })} value={tacheForm.commentaires || ""} onChange={function(e) { tset("commentaires", e.target.value); }} placeholder="Avancement, contexte, point clé à partager dans le rapport hebdomadaire…" />
         </Field>
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>
           <button onClick={function() { setTacheModal(false); setTacheForm(TEMPTY); setPartSearch(""); }} style={btnS}>Annuler</button>
@@ -4571,8 +4574,11 @@ function TacheEditModal(props) {
           )}
         </div>
       </Field>
-      <Field label="📝 Suivi / Notes">
-        <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 72, fontFamily: "inherit" })} value={form.suivi} onChange={function(e) { set("suivi", e.target.value); }} placeholder="Résultat de la dernière action, prochaine étape, blocage…" />
+      <Field label="💬 Commentaire (visible dans le report)">
+        <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit", borderColor: form.commentaires ? "#C8102E44" : undefined })} value={form.commentaires} onChange={function(e) { set("commentaires", e.target.value); }} placeholder="Avancement, contexte, point clé à partager dans le rapport hebdomadaire…" />
+      </Field>
+      <Field label="📝 Suivi / Notes internes">
+        <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit" })} value={form.suivi} onChange={function(e) { set("suivi", e.target.value); }} placeholder="Résultat de la dernière action, prochaine étape, blocage…" />
       </Field>
       <div style={{ display: "flex", gap: 10, justifyContent: "space-between", marginTop: 12 }}>
         <button onClick={function() { if (window.confirm("Marquer cette tâche comme terminée ?")) { onToggle(t); onClose(); } }} style={{ padding: "8px 14px", borderRadius: 8, border: "2px solid #1D9E75", background: "#fff", color: "#1D9E75", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>✅ Marquer terminée</button>
