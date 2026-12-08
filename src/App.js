@@ -5106,7 +5106,7 @@ function TachesWidget(props) {
   ];
 
   // ── Groupement alternatif ─────────────────────────────────────
-  var groupModeWS = useState("priorite"); var groupModeW = groupModeWS[0]; var setGroupModeW = groupModeWS[1];
+  var groupModeWS = useState("theme"); var groupModeW = groupModeWS[0]; var setGroupModeW = groupModeWS[1];
   var expandedWS = useState({}); var expandedW = expandedWS[0]; var setExpandedW = expandedWS[1];
   function toggleGroupW(key) { setExpandedW(function(prev) { var n = Object.assign({}, prev); n[key] = !n[key]; return n; }); }
 
