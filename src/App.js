@@ -916,6 +916,274 @@ function ContactValidationCard(props) {
   );
 }
 
+// ── PROJETS VIEW ──────────────────────────────────────────────
+function ProjetsView(props) {
+  var projets = props.projets || [];
+  var taches = props.taches || [];
+  var partenaires = props.partenaires || [];
+  var onProjetCreated = props.onProjetCreated || function() {};
+  var onProjetUpdated = props.onProjetUpdated || function() {};
+  var onProjetDeleted = props.onProjetDeleted || function() {};
+  var onTacheUpdated = props.onTacheUpdated || function() {};
+
+  var editProjetS = useState(null); var editProjet = editProjetS[0]; var setEditProjet = editProjetS[1];
+  var newProjetS = useState(false); var newProjet = newProjetS[0]; var setNewProjet = newProjetS[1];
+  var openProjetS = useState(null); var openProjet = openProjetS[0]; var setOpenProjet = openProjetS[1];
+  var filterStatutS = useState("En cours"); var filterStatut = filterStatutS[0]; var setFilterStatut = filterStatutS[1];
+
+  var STATUTS = ["En cours", "En pause", "Terminé", "Tous"];
+  var STATUT_COLORS = { "En cours": "#3B82F6", "En pause": "#F59E0B", "Terminé": "#1D9E75", "Archivé": "#9CA3AF" };
+
+  function getTachesProjet(projetId) {
+    return taches.filter(function(t) { return t.projet_id === projetId; });
+  }
+
+  function getAvancementProjet(projetId) {
+    var ts = getTachesProjet(projetId);
+    if (!ts.length) return 0;
+    var done = ts.filter(function(t) { return t.statut === "Termine"; }).length;
+    return Math.round(done / ts.length * 100);
+  }
+
+  var projetsFiltres = projets.filter(function(p) {
+    if (filterStatut === "Tous") return true;
+    return (p.statut || "En cours") === filterStatut;
+  });
+
+  // Projet ouvert (détail)
+  var projetDetail = openProjet ? projets.find(function(p) { return p.id === openProjet; }) : null;
+  var tachesDetail = projetDetail ? getTachesProjet(projetDetail.id) : [];
+  var tachesSansProjet = taches.filter(function(t) { return !t.projet_id && t.statut !== "Termine" && t.statut !== "Annule"; });
+
+  if (projetDetail) {
+    // ── VUE DÉTAIL D'UN PROJET ──
+    var avct = getAvancementProjet(projetDetail.id);
+    var part = projetDetail.partenaire_id ? partenaires.find(function(p) { return p.id === projetDetail.partenaire_id; }) : null;
+    var tachesEnCours = tachesDetail.filter(function(t) { return t.statut !== "Termine" && t.statut !== "Annule"; });
+    var tachesTerminees = tachesDetail.filter(function(t) { return t.statut === "Termine"; });
+    var today = new Date().toISOString().split("T")[0];
+    return React.createElement("div", { style: { padding: "20px" } },
+      // Header
+      React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, marginBottom: 20 } },
+        React.createElement("button", { onClick: function() { setOpenProjet(null); }, style: { background: "none", border: "1px solid #e0e0e0", borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontSize: 13, color: "#555" } }, "← Retour"),
+        React.createElement("div", { style: { flex: 1 } },
+          React.createElement("h2", { style: { margin: 0, fontSize: 18, fontWeight: 700 } }, projetDetail.nom),
+          projetDetail.description && React.createElement("div", { style: { fontSize: 13, color: "#888", marginTop: 2 } }, projetDetail.description)
+        ),
+        React.createElement("button", { onClick: function() { setEditProjet(projetDetail); }, style: { padding: "7px 14px", borderRadius: 8, border: "1px solid #e0e0e0", background: "#fff", cursor: "pointer", fontSize: 13 } }, "✏️ Modifier"),
+        React.createElement("button", { onClick: function() {
+          if (!window.confirm("Supprimer ce projet ? Les tâches associées ne seront pas supprimées.")) return;
+          sbUpdate("projets", projetDetail.id, { _deleted: true });
+          Promise.all(tachesDetail.map(function(t) { return sbUpdate("taches", t.id, { projet_id: null }); }))
+            .then(function() { return fetch(SUPABASE_URL + "/rest/v1/projets?id=eq." + projetDetail.id, { method: "DELETE", headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY } }); })
+            .then(function() { onProjetDeleted(projetDetail.id); setOpenProjet(null); })
+            .catch(function(e) { alert(e.message); });
+        }, style: { padding: "7px 14px", borderRadius: 8, border: "1px solid #FCA5A5", background: "#FFF5F5", color: "#A32D2D", cursor: "pointer", fontSize: 13 } }, "🗑 Supprimer")
+      ),
+      // Méta
+      React.createElement("div", { style: { display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16, fontSize: 13, color: "#555" } },
+        React.createElement("span", { style: { background: (STATUT_COLORS[projetDetail.statut] || "#888") + "18", color: STATUT_COLORS[projetDetail.statut] || "#888", padding: "3px 10px", borderRadius: 20, fontWeight: 700 } }, projetDetail.statut || "En cours"),
+        projetDetail.theme && React.createElement("span", { style: { background: "#f0f0f0", padding: "3px 10px", borderRadius: 20 } }, "🏷 " + projetDetail.theme),
+        part && React.createElement("span", { style: { background: "#f0f0f0", padding: "3px 10px", borderRadius: 20 } }, "🏢 " + part.nom),
+        projetDetail.responsable && React.createElement("span", null, "👤 " + projetDetail.responsable),
+        projetDetail.date_cible && React.createElement("span", null, "📅 Cible : " + new Date(projetDetail.date_cible).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }))
+      ),
+      // Barre avancement
+      React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 10, padding: "12px 16px", marginBottom: 16 } },
+        React.createElement("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 13 } },
+          React.createElement("span", { style: { fontWeight: 600 } }, "Avancement global"),
+          React.createElement("span", { style: { fontWeight: 700, color: avct === 100 ? "#1D9E75" : "#C8102E" } }, avct + "%")
+        ),
+        React.createElement("div", { style: { background: "#e0e0e0", borderRadius: 6, height: 8 } },
+          React.createElement("div", { style: { background: avct === 100 ? "#1D9E75" : "#C8102E", borderRadius: 6, height: 8, width: avct + "%", transition: "width .4s" } })
+        ),
+        React.createElement("div", { style: { fontSize: 11, color: "#aaa", marginTop: 4 } }, tachesTerminees.length + " / " + tachesDetail.length + " tâches terminées")
+      ),
+      // Tâches en cours
+      React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 10, marginBottom: 12, overflow: "hidden" } },
+        React.createElement("div", { style: { padding: "12px 16px", fontWeight: 700, fontSize: 13, borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+          React.createElement("span", null, "🔵 En cours (" + tachesEnCours.length + ")"),
+          // Ajouter tâche existante à ce projet
+          React.createElement("select", {
+            value: "",
+            onChange: function(e) {
+              var tid = e.target.value;
+              if (!tid) return;
+              sbUpdate("taches", tid, { projet_id: projetDetail.id }).then(function() {
+                var t = tachesSansProjet.find(function(x) { return x.id === tid; });
+                if (t) onTacheUpdated(Object.assign({}, t, { projet_id: projetDetail.id }));
+              });
+            },
+            style: { fontSize: 12, padding: "4px 8px", borderRadius: 6, border: "1px solid #e0e0e0", cursor: "pointer", maxWidth: 220 }
+          },
+            React.createElement("option", { value: "" }, "+ Ajouter une tâche existante"),
+            tachesSansProjet.map(function(t) {
+              return React.createElement("option", { key: t.id, value: t.id }, t.titre.length > 50 ? t.titre.slice(0, 50) + "…" : t.titre);
+            })
+          )
+        ),
+        tachesEnCours.length === 0
+          ? React.createElement("div", { style: { padding: "14px 16px", color: "#bbb", fontSize: 13, fontStyle: "italic" } }, "Aucune tâche en cours")
+          : tachesEnCours.map(function(t) {
+              var isLate = t.date_echeance && t.date_echeance < today;
+              return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderBottom: "1px solid #f8f8f8", background: isLate ? "#FFF5F5" : "#fff" } },
+                React.createElement("span", { style: { fontSize: 13, flex: 1, color: isLate ? "#A32D2D" : "#1a1a1a" } }, (isLate ? "⚠️ " : "") + t.titre),
+                t.priorite && React.createElement("span", { style: { fontSize: 11, color: "#888", background: "#f0f0f0", padding: "1px 7px", borderRadius: 8 } }, t.priorite),
+                t.date_echeance && React.createElement("span", { style: { fontSize: 11, color: isLate ? "#A32D2D" : "#aaa" } }, new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })),
+                React.createElement("button", { onClick: function() { sbUpdate("taches", t.id, { projet_id: null }).then(function() { onTacheUpdated(Object.assign({}, t, { projet_id: null })); }); }, title: "Retirer du projet", style: { background: "none", border: "none", cursor: "pointer", color: "#ccc", fontSize: 14, padding: "0 4px" } }, "×")
+              );
+            })
+      ),
+      // Tâches terminées
+      tachesTerminees.length > 0 && React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 10, overflow: "hidden" } },
+        React.createElement("div", { style: { padding: "12px 16px", fontWeight: 700, fontSize: 13, borderBottom: "1px solid #f0f0f0", color: "#1D9E75" } }, "✅ Terminées (" + tachesTerminees.length + ")"),
+        tachesTerminees.map(function(t) {
+          return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: "1px solid #f8f8f8", opacity: 0.6 } },
+            React.createElement("span", { style: { fontSize: 13, flex: 1, textDecoration: "line-through", color: "#888" } }, t.titre)
+          );
+        })
+      )
+    );
+  }
+
+  // ── VUE LISTE DES PROJETS ──
+  return React.createElement("div", { style: { padding: "20px" } },
+    // Header
+    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 } },
+      React.createElement("h2", { style: { margin: 0, fontSize: 18, fontWeight: 700 } },
+        "🗂 Projets",
+        React.createElement("span", { style: { marginLeft: 8, background: "#C8102E22", color: "#C8102E", borderRadius: 20, padding: "2px 10px", fontSize: 13 } }, projets.length)
+      ),
+      React.createElement("button", { onClick: function() { setNewProjet(true); }, style: { padding: "8px 18px", borderRadius: 8, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 600 } }, "+ Nouveau projet")
+    ),
+    // Filtres statut
+    React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 16 } },
+      STATUTS.map(function(s) {
+        return React.createElement("button", { key: s, onClick: function() { setFilterStatut(s); }, style: { padding: "5px 14px", borderRadius: 20, border: "1px solid " + (filterStatut === s ? "#C8102E" : "#e0e0e0"), background: filterStatut === s ? "#C8102E" : "#fff", color: filterStatut === s ? "#fff" : "#555", fontSize: 12, cursor: "pointer", fontWeight: filterStatut === s ? 700 : 400 } }, s);
+      })
+    ),
+    // Grille projets
+    projetsFiltres.length === 0
+      ? React.createElement("div", { style: { textAlign: "center", padding: 40, color: "#bbb", fontSize: 14 } }, "Aucun projet. Créez votre premier projet !")
+      : React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 } },
+          projetsFiltres.map(function(p) {
+            var avc = getAvancementProjet(p.id);
+            var ts = getTachesProjet(p.id);
+            var late = ts.filter(function(t) { return t.statut !== "Termine" && t.date_echeance && t.date_echeance < new Date().toISOString().split("T")[0]; }).length;
+            var part = p.partenaire_id ? partenaires.find(function(x) { return x.id === p.partenaire_id; }) : null;
+            var sColor = STATUT_COLORS[p.statut] || "#888";
+            return React.createElement("div", {
+              key: p.id,
+              onClick: function() { setOpenProjet(p.id); },
+              style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px", cursor: "pointer", transition: "box-shadow .15s", borderTop: "3px solid " + sColor },
+              onMouseEnter: function(e) { e.currentTarget.style.boxShadow = "0 4px 16px rgba(0,0,0,0.1)"; },
+              onMouseLeave: function(e) { e.currentTarget.style.boxShadow = "none"; }
+            },
+              React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 } },
+                React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: "#1a1a1a", lineHeight: 1.3, flex: 1, marginRight: 8 } }, p.nom),
+                React.createElement("button", { onClick: function(e) { e.stopPropagation(); setEditProjet(p); }, style: { background: "none", border: "none", cursor: "pointer", color: "#ccc", fontSize: 15, padding: "0 2px", flexShrink: 0 } }, "✏️")
+              ),
+              p.description && React.createElement("div", { style: { fontSize: 12, color: "#888", marginBottom: 10, lineHeight: 1.4 } }, p.description.length > 80 ? p.description.slice(0, 80) + "…" : p.description),
+              // Tags
+              React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 10 } },
+                React.createElement("span", { style: { background: sColor + "18", color: sColor, fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10 } }, p.statut || "En cours"),
+                p.theme && React.createElement("span", { style: { background: "#f0f0f0", fontSize: 11, padding: "2px 8px", borderRadius: 10 } }, p.theme),
+                part && React.createElement("span", { style: { background: "#f0f0f0", fontSize: 11, padding: "2px 8px", borderRadius: 10 } }, "🏢 " + part.nom),
+                late > 0 && React.createElement("span", { style: { background: "#FEE2E2", color: "#A32D2D", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10 } }, "⚠️ " + late + " en retard")
+              ),
+              // Barre avancement
+              React.createElement("div", null,
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 11, color: "#888", marginBottom: 3 } },
+                  React.createElement("span", null, ts.length + " tâche" + (ts.length !== 1 ? "s" : "")),
+                  React.createElement("span", { style: { fontWeight: 700, color: avc === 100 ? "#1D9E75" : "#555" } }, avc + "%")
+                ),
+                React.createElement("div", { style: { background: "#e8e8e8", borderRadius: 4, height: 5 } },
+                  React.createElement("div", { style: { background: avc === 100 ? "#1D9E75" : sColor, borderRadius: 4, height: 5, width: avc + "%", transition: "width .3s" } })
+                )
+              )
+            );
+          })
+        ),
+    // Modal nouveau/edit projet
+    (newProjet || editProjet) && React.createElement(ProjetModal, {
+      projet: editProjet,
+      partenaires: partenaires,
+      onClose: function() { setNewProjet(false); setEditProjet(null); },
+      onSave: function(p) {
+        if (editProjet) { onProjetUpdated(p); }
+        else { onProjetCreated(p); }
+        setNewProjet(false); setEditProjet(null);
+      }
+    })
+  );
+}
+
+function ProjetModal(props) {
+  var projet = props.projet || null;
+  var partenaires = props.partenaires || [];
+  var onClose = props.onClose;
+  var onSave = props.onSave;
+  var EMPTY = { nom: "", description: "", theme: "", statut: "En cours", priorite: "Moyenne", partenaire_id: "", responsable: "", date_cible: "" };
+  var fs = useState(projet ? { nom: projet.nom || "", description: projet.description || "", theme: projet.theme || "", statut: projet.statut || "En cours", priorite: projet.priorite || "Moyenne", partenaire_id: projet.partenaire_id || "", responsable: projet.responsable || "", date_cible: projet.date_cible || "" } : EMPTY);
+  var form = fs[0]; var setForm = fs[1];
+  var savingS = useState(false); var saving = savingS[0]; var setSaving = savingS[1];
+  function set(k, v) { setForm(function(prev) { return Object.assign({}, prev, {[k]: v}); }); }
+
+  function handleSave() {
+    if (!form.nom.trim()) return;
+    setSaving(true);
+    var payload = { nom: form.nom, description: form.description || null, theme: form.theme || null, statut: form.statut, priorite: form.priorite, partenaire_id: form.partenaire_id || null, responsable: form.responsable || null, date_cible: form.date_cible || null };
+    var p = projet
+      ? sbUpdate("projets", projet.id, payload).then(function() { return Object.assign({}, projet, payload); })
+      : sbInsert("projets", payload).then(function(rows) { return rows[0]; });
+    p.then(function(saved) { setSaving(false); onSave(saved); })
+     .catch(function(e) { setSaving(false); alert(e.message); });
+  }
+
+  return React.createElement(Modal, { open: true, onClose: onClose, title: projet ? "✏️ Modifier le projet" : "🗂 Nouveau projet" },
+    React.createElement(Field, { label: "Nom du projet *" },
+      React.createElement("input", { style: inp, value: form.nom, onChange: function(e) { set("nom", e.target.value); }, placeholder: "Ex: Recrutement coachs 2027, Partenariat Andros…" })
+    ),
+    React.createElement(Field, { label: "Description" },
+      React.createElement("textarea", { style: Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit" }), value: form.description, onChange: function(e) { set("description", e.target.value); }, placeholder: "Objectif, contexte, résultat attendu…" })
+    ),
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } },
+      React.createElement(Field, { label: "Thème" },
+        React.createElement("select", { style: sel, value: form.theme, onChange: function(e) { set("theme", e.target.value); } },
+          React.createElement("option", { value: "" }, "— Sélectionner —"),
+          THEMES_RCN.map(function(t) { return React.createElement("option", { key: t, value: t }, t); })
+        )
+      ),
+      React.createElement(Field, { label: "Statut" },
+        React.createElement("select", { style: sel, value: form.statut, onChange: function(e) { set("statut", e.target.value); } },
+          ["En cours", "En pause", "Terminé", "Archivé"].map(function(s) { return React.createElement("option", { key: s, value: s }, s); })
+        )
+      )
+    ),
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } },
+      React.createElement(Field, { label: "Partenaire lié (optionnel)" },
+        React.createElement("select", { style: sel, value: form.partenaire_id, onChange: function(e) { set("partenaire_id", e.target.value); } },
+          React.createElement("option", { value: "" }, "— Aucun (projet interne) —"),
+          partenaires.map(function(p) { return React.createElement("option", { key: p.id, value: p.id }, p.nom); })
+        )
+      ),
+      React.createElement(Field, { label: "Responsable" },
+        React.createElement("select", { style: sel, value: form.responsable, onChange: function(e) { set("responsable", e.target.value); } },
+          React.createElement("option", { value: "" }, "—"),
+          MEMBRES.map(function(m) { return React.createElement("option", { key: m, value: m }, m); })
+        )
+      )
+    ),
+    React.createElement(Field, { label: "Date cible" },
+      React.createElement("input", { type: "date", style: inp, value: form.date_cible, onChange: function(e) { set("date_cible", e.target.value); } })
+    ),
+    React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 } },
+      React.createElement("button", { onClick: onClose, style: btnS }, "Annuler"),
+      React.createElement("button", { onClick: handleSave, disabled: saving || !form.nom.trim(), style: Object.assign({}, btnP, { opacity: (saving || !form.nom.trim()) ? 0.5 : 1 }) }, saving ? "Enregistrement…" : "Enregistrer")
+    )
+  );
+}
+
 // ── DASHBOARD ─────────────────────────────────────────────────
 function Dashboard(props) {
   var setTab = props.setTab || function() {};
@@ -950,6 +1218,7 @@ function Dashboard(props) {
       sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id,note,en_suivi", filter: "type=eq.recu", order: "date_reception.desc" }),
       sbFetch("actions_partenaires", { select: "id,partenaire_id,date_prevue,statut", filter: "statut=eq.Confirme", order: "date_prevue.desc" }),
       sbFetch("contacts_detectes", { select: "*", filter: "ignored=eq.false", order: "date_detection.desc" }),
+      sbFetch("projets", { select: "*", order: "created_at.desc" }),
     ]).then(function(r) {
       var allTaches = r[5];
       var tachesTerminees = r[6] || [];
@@ -982,7 +1251,7 @@ function Dashboard(props) {
         if (b.joursDepuis === null) return 1;
         return b.joursDepuis - a.joursDepuis;
       });
-      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, tachesTerminees: tachesTerminees, actions: r[7], emails: allEmails, relances: relancesDash, contactsDetectes: r[10] || [] });
+      setData({ evenements: r[0], depenses: r[1], revenus: r[2], coaches: r[3], partenaires: allParts, taches: tachesGenerales, tachesEvt: tachesEvenements, tachesTerminees: tachesTerminees, actions: r[7], emails: allEmails, relances: relancesDash, contactsDetectes: r[10] || [], projets: r[11] || [] });
       setLoading(false);
     }).catch(function() { setLoading(false); });
   }, []);
@@ -1087,10 +1356,11 @@ function Dashboard(props) {
           👤 Contacts
           {(data.contactsDetectes || []).length > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#F59E0B", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{(data.contactsDetectes || []).length > 9 ? "9+" : (data.contactsDetectes || []).length}</span>}
         </button>
+        <button onClick={function() { setDashView("projets"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "projets" ? "#C8102E" : "transparent", color: dashView === "projets" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "projets" ? 600 : 400 }}>🗂 Projets{data && data.projets && data.projets.length > 0 ? " (" + data.projets.length + ")" : ""}</button>
         <button onClick={function() { setDashView("report"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "report" ? "#C8102E" : "transparent", color: dashView === "report" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "report" ? 600 : 400 }}>📋 Report</button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
-        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu && !e.en_suivi) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id,note,en_suivi", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
+        <TachesWidget taches={data.taches || []} partenaires={data.partenaires || []} projets={data.projets || []} actions={data.actions || []} tachesEvt={data.tachesEvt || []} evenements={data.evenements || []} emails={(data.emails || []).filter(function(e) { if (e.lu && !e.en_suivi) return false; var d = e.date_reception ? e.date_reception.split("T")[0] : null; return d && d >= "2026-11-15"; })} onAdd={function() { setTacheModal(true); }} onToggle={handleDashToggle} onToggleAction={handleDashToggleAction} onToggleEvtTask={handleDashToggleEvtTask} setTab={setTab} onOpenFiche={function(id) { setDashFicheId(id); }} onOpenEvt={function(id) { setDashEvtId(id); }} onUpdateTache={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} onPartenaireCreated={function(newP) { setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP) }); }); }} onToggleEmail={function(emailId) { setData(function(prev) { return Object.assign({}, prev, { emails: (prev.emails || []).map(function(e) { return e.id === emailId ? Object.assign({}, e, { lu: true }) : e; }) }); }); sbUpdate("emails", emailId, { lu: true }).catch(function(err) { alert("Erreur: " + err.message); }); }} onRefreshEmails={function(cb) { fetch("/api/gmail-sync", { method: "POST" }).then(function() { return sbFetch("emails", { select: "id,de,a,sujet,date_reception,lu,type,importance,partenaire_id,note,en_suivi", filter: "type=eq.recu", order: "date_reception.desc" }); }).then(function(emails) { setData(function(prev) { return Object.assign({}, prev, { emails: emails }); }); if (cb) cb(); }).catch(function(err) { alert("Erreur sync: " + err.message); if (cb) cb(); }); }} />
       </div>
 
       {/* ── VUE RELANCES PARTENAIRES ── */}
@@ -1138,6 +1408,7 @@ function Dashboard(props) {
 
       {/* ── VUE CONTACTS À VALIDER ── */}
       {dashView === "contacts" && <ContactsView contacts={data.contactsDetectes || []} onDataUpdate={function(cd) { setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: cd }); }); }} onCreerFiche={function(c, payload) { sbInsert("partenaires", payload).then(function(rows) { var newP = rows && rows[0]; if (!newP) return; sbUpdate("contacts_detectes", c.id, { ignored: true }); setData(function(prev) { return Object.assign({}, prev, { partenaires: (prev.partenaires || []).concat(newP), contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); }); setDashFicheId(newP.id); }).catch(function(err) { alert("Erreur: " + err.message); }); }} onIgnorer={function(c) { sbUpdate("contacts_detectes", c.id, { ignored: true }); setData(function(prev) { return Object.assign({}, prev, { contactsDetectes: (prev.contactsDetectes || []).filter(function(x) { return x.id !== c.id; }) }); }); }} />}
+      {dashView === "projets" && <ProjetsView projets={data.projets || []} taches={(data.taches || []).concat(data.tachesTerminees || [])} partenaires={data.partenaires || []} onProjetCreated={function(p) { setData(function(prev) { return Object.assign({}, prev, { projets: [p].concat(prev.projets || []) }); }); }} onProjetUpdated={function(p) { setData(function(prev) { return Object.assign({}, prev, { projets: (prev.projets || []).map(function(x) { return x.id === p.id ? p : x; }) }); }); }} onProjetDeleted={function(id) { setData(function(prev) { return Object.assign({}, prev, { projets: (prev.projets || []).filter(function(x) { return x.id !== id; }) }); }); }} onTacheUpdated={function(updated) { setData(function(prev) { return Object.assign({}, prev, { taches: (prev.taches || []).map(function(t) { return t.id === updated.id ? updated : t; }) }); }); }} />}
       {dashView === "report" && <WeeklyReport taches={(data.taches || []).concat(data.tachesTerminees || [])} partenaires={data.partenaires || []} />}
 
       <div style={{ display: ["general","evtMois","evtAnnee","part_ONG","part_Shelter","part_Ecole","part_Sponsor","coaches","retard","actions","relances"].indexOf(dashView) >= 0 ? "flex" : "none", flexDirection: "column", gap: 20 }}>
@@ -4454,6 +4725,7 @@ function buildTacheMeta(fields) {
 function TacheEditModal(props) {
   var t = props.tache;
   var partenaires = props.partenaires || [];
+  var projets = props.projets || [];
   var onClose = props.onClose;
   var onSave = props.onSave;
   var onToggle = props.onToggle;
@@ -4469,6 +4741,7 @@ function TacheEditModal(props) {
     assigne_a: t.assigne_a || "",
     assigne_par: t.assigne_par || "",
     partenaire_id: t.partenaire_id || "",
+    projet_id: t.projet_id || "",
     suivi: meta.suivi || "",
     commentaires: meta.commentaires || "",
   };
@@ -4501,6 +4774,7 @@ function TacheEditModal(props) {
       assigne_a: form.assigne_a || null,
       assigne_par: form.assigne_par || null,
       partenaire_id: form.partenaire_id || null,
+      projet_id: form.projet_id || null,
     };
     sbUpdate("taches", t.id, payload).then(function() {
       setSaving(false);
@@ -4573,6 +4847,12 @@ function TacheEditModal(props) {
             </div>
           )}
         </div>
+      </Field>
+      <Field label="🗂 Projet lié">
+        <select style={inp} value={form.projet_id || ""} onChange={function(e) { set("projet_id", e.target.value || null); }}>
+          <option value="">— Aucun projet —</option>
+          {projets.map(function(p) { return <option key={p.id} value={p.id}>{p.nom}{p.statut ? " (" + p.statut + ")" : ""}</option>; })}
+        </select>
       </Field>
       <Field label="💬 Commentaire (visible dans le report)">
         <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit", borderColor: form.commentaires ? "#C8102E44" : undefined })} value={form.commentaires} onChange={function(e) { set("commentaires", e.target.value); }} placeholder="Avancement, contexte, point clé à partager dans le rapport hebdomadaire…" />
@@ -5031,6 +5311,7 @@ function EmailDetailModal(props) {
 function TachesWidget(props) {
   var taches = props.taches || [];
   var partenaires = props.partenaires || [];
+  var projets = props.projets || [];
   var actions = props.actions || [];
   var tachesEvt = props.tachesEvt || [];
   var evenements = props.evenements || [];
@@ -5183,6 +5464,10 @@ function TachesWidget(props) {
       var key;
       if (mode === "theme") { key = t._theme || "Autre"; }
       else if (mode === "partenaire") { var p = partenaires.find(function(x) { return x.id === t.partenaire_id; }); key = p ? p.nom : "⚠️ Sans partenaire"; }
+      else if (mode === "projet") {
+        var proj = t.projet_id ? projets.find(function(x) { return x.id === t.projet_id; }) : null;
+        key = proj ? proj.nom : "📌 Sans projet";
+      }
       else { // priorite
         if (t.date_echeance && t.date_echeance < today) key = "🔴 En retard";
         else if (t.priorite === "Urgente" || t.priorite === "Haute") key = "🟠 Haute priorité";
@@ -5203,6 +5488,9 @@ function TachesWidget(props) {
     var THEMES_O = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"];
     groupOrderW = THEMES_O.filter(function(th) { return groupsW[th]; });
     Object.keys(groupsW).forEach(function(k) { if (groupOrderW.indexOf(k) === -1) groupOrderW.push(k); });
+  } else if (groupModeW === "projet") {
+    groupOrderW = Object.keys(groupsW).filter(function(k) { return k !== "📌 Sans projet"; }).sort();
+    if (groupsW["📌 Sans projet"]) groupOrderW.push("📌 Sans projet");
   } else {
     groupOrderW = Object.keys(groupsW).filter(function(k) { return k !== "⚠️ Sans partenaire"; }).sort(function(a, b) { return groupsW[b].length - groupsW[a].length; });
     if (groupsW["⚠️ Sans partenaire"]) groupOrderW.push("⚠️ Sans partenaire");
@@ -5252,7 +5540,7 @@ function TachesWidget(props) {
           </div>
           {vueW === "groupes" && (
             <div style={{ display: "flex", background: "#f0f0f0", borderRadius: 8, padding: 3, gap: 2 }}>
-              {[{ k: "priorite", label: "Priorité" }, { k: "theme", label: "Thème" }, { k: "partenaire", label: "Partenaire" }].map(function(opt) {
+              {[{ k: "priorite", label: "Priorité" }, { k: "theme", label: "Thème" }, { k: "partenaire", label: "Partenaire" }, { k: "projet", label: "Projet" }].map(function(opt) {
                 var active = groupModeW === opt.k;
                 return <button key={opt.k} onClick={function() { setGroupModeW(opt.k); setExpandedW({}); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400, background: active ? "#fff" : "transparent", color: active ? "#1a1a1a" : "#666", boxShadow: active ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>{opt.label}</button>;
               })}
@@ -5349,6 +5637,7 @@ function TachesWidget(props) {
         <TacheEditModal
           tache={editTache}
           partenaires={partenaires}
+          projets={projets}
           onClose={function() { setEditTache(null); }}
           onSave={function(updated) { onUpdateTache(updated); setEditTache(null); }}
           onToggle={function(t) { onToggle(t); }}
