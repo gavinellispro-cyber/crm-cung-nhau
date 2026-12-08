@@ -5105,6 +5105,54 @@ function TachesWidget(props) {
     { label: "⚪ Basse",            color: "#888",    bg: "#88888811", border: "#88888833", items: sortItems(allItems.filter(function(t) { return t.priorite === "Basse" || !t.priorite; })) },
   ];
 
+  // ── Groupement alternatif ─────────────────────────────────────
+  var groupModeWS = useState("priorite"); var groupModeW = groupModeWS[0]; var setGroupModeW = groupModeWS[1];
+  var expandedWS = useState({}); var expandedW = expandedWS[0]; var setExpandedW = expandedWS[1];
+  function toggleGroupW(key) { setExpandedW(function(prev) { var n = Object.assign({}, prev); n[key] = !n[key]; return n; }); }
+
+  var THEME_COLORS_W = { "Partenariats": "#C8102E", "Programmes": "#1D9E75", "Communication": "#3B82F6", "Coachs": "#F59E0B", "Gouvernance": "#8B5CF6", "Administration": "#6B7280", "Impact social": "#10B981", "Finance et conformité": "#EF4444", "Protection et assurances": "#F97316", "Autre": "#9CA3AF" };
+  var PRIO_COLORS_W = { "Urgente": "#A32D2D", "Haute": "#A32D2D", "Moyenne": "#185FA5", "Basse": "#888" };
+
+  function buildGroupsW(mode) {
+    var groups = {};
+    sortItems(allItems).forEach(function(t) {
+      var key;
+      if (mode === "theme") { key = t._theme || "Autre"; }
+      else if (mode === "partenaire") { var p = partenaires.find(function(x) { return x.id === t.partenaire_id; }); key = p ? p.nom : "⚠️ Sans partenaire"; }
+      else { // priorite
+        if (t.date_echeance && t.date_echeance < today) key = "🔴 En retard";
+        else if (t.priorite === "Urgente" || t.priorite === "Haute") key = "🟠 Haute priorité";
+        else if (t.priorite === "Moyenne") key = "🔵 Priorité moyenne";
+        else key = "⚪ Priorité basse";
+      }
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(t);
+    });
+    return groups;
+  }
+
+  var groupsW = buildGroupsW(groupModeW);
+  var groupOrderW;
+  if (groupModeW === "priorite") {
+    groupOrderW = ["🔴 En retard", "🟠 Haute priorité", "🔵 Priorité moyenne", "⚪ Priorité basse"].filter(function(k) { return groupsW[k]; });
+  } else if (groupModeW === "theme") {
+    var THEMES_O = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"];
+    groupOrderW = THEMES_O.filter(function(th) { return groupsW[th]; });
+    Object.keys(groupsW).forEach(function(k) { if (groupOrderW.indexOf(k) === -1) groupOrderW.push(k); });
+  } else {
+    groupOrderW = Object.keys(groupsW).filter(function(k) { return k !== "⚠️ Sans partenaire"; }).sort(function(a, b) { return groupsW[b].length - groupsW[a].length; });
+    if (groupsW["⚠️ Sans partenaire"]) groupOrderW.push("⚠️ Sans partenaire");
+  }
+
+  function groupHeaderColor(key) {
+    if (key.startsWith("🔴")) return "#A32D2D";
+    if (key.startsWith("🟠")) return "#C8542E";
+    if (key.startsWith("🔵")) return "#185FA5";
+    if (key.startsWith("⚪")) return "#888";
+    if (groupModeW === "theme") return THEME_COLORS_W[key] || "#888";
+    return "#1a1a1a";
+  }
+
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -5117,37 +5165,56 @@ function TachesWidget(props) {
           <button onClick={onAdd} style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 500 }}>+ Nouvelle tâche</button>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+
+      {/* Filtres + toggle groupement */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <select value={filterTheme} onChange={function(e) { setFilterTheme(e.target.value); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 12, background: filterTheme !== "Tous" ? "#185FA511" : "#fff", color: filterTheme !== "Tous" ? "#185FA5" : "#555", fontWeight: filterTheme !== "Tous" ? 700 : 400, cursor: "pointer" }}>
           <option value="Tous">🏷 Tous les thèmes</option>
           {THEMES_RCN.map(function(t) { return <option key={t} value={t}>{t}</option>; })}
         </select>
         <select value={filterPrio} onChange={function(e) { setFilterPrio(e.target.value); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 12, background: filterPrio !== "Tous" ? "#A32D2D11" : "#fff", color: filterPrio !== "Tous" ? "#A32D2D" : "#555", fontWeight: filterPrio !== "Tous" ? 700 : 400, cursor: "pointer" }}>
           <option value="Tous">🎯 Toutes priorités</option>
-          <option value="Haute">P1 — Haute (2 semaines)</option>
-          <option value="Moyenne">P2 — Moyenne (6 semaines)</option>
-          <option value="Basse">P3 — Basse (T1 2027)</option>
+          <option value="Haute">P1 — Haute</option>
+          <option value="Moyenne">P2 — Moyenne</option>
+          <option value="Basse">P3 — Basse</option>
         </select>
-        {(filterTheme !== "Tous" || filterPrio !== "Tous") && <button onClick={function() { setFilterTheme("Tous"); setFilterPrio("Tous"); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", background: "#fff", fontSize: 12, color: "#888", cursor: "pointer" }}>✕ Réinitialiser</button>}
+        {(filterTheme !== "Tous" || filterPrio !== "Tous") && <button onClick={function() { setFilterTheme("Tous"); setFilterPrio("Tous"); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", background: "#fff", fontSize: 12, color: "#888", cursor: "pointer" }}>✕ Reset</button>}
+
+        {/* Toggle vue */}
+        <div style={{ marginLeft: "auto", display: "flex", background: "#f0f0f0", borderRadius: 8, padding: 3, gap: 2 }}>
+          {[{ k: "priorite", label: "Priorité" }, { k: "theme", label: "Thème" }, { k: "partenaire", label: "Partenaire" }].map(function(opt) {
+            var active = groupModeW === opt.k;
+            return <button key={opt.k} onClick={function() { setGroupModeW(opt.k); setExpandedW({}); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400, background: active ? "#fff" : "transparent", color: active ? "#C8102E" : "#666", boxShadow: active ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>{opt.label}</button>;
+          })}
+        </div>
       </div>
 
       {allItems.length === 0 ? (
         <div style={{ textAlign: "center", padding: "20px", color: "#bbb", fontSize: 13, background: "#f4f4f4", borderRadius: 10 }}>Aucune tâche en cours 🎉</div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, alignItems: "start" }}>
-          {cols.map(function(col) {
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {groupOrderW.map(function(gKey) {
+            var list = groupsW[gKey] || [];
+            var isOpen = expandedW[gKey] !== false; // ouvert par défaut
+            var lateCount = list.filter(function(t) { return t.date_echeance && t.date_echeance < today; }).length;
+            var hColor = groupHeaderColor(gKey);
             return (
-              <div key={col.label} style={{ background: col.bg, border: "1px solid " + col.border, borderRadius: 10, overflow: "hidden" }}>
-                <div style={{ padding: "8px 12px", borderBottom: "1px solid " + col.border, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: col.color }}>{col.label}</span>
-                  <span style={{ fontSize: 11, color: col.color, background: col.bg, border: "1px solid " + col.border, borderRadius: 20, padding: "1px 7px", fontWeight: 700 }}>{col.items.length}</span>
+              <div key={gKey} style={{ background: "#fff", border: "1px solid #e8e8e8", borderRadius: 10, overflow: "hidden" }}>
+                {/* Header cliquable */}
+                <div onClick={function() { toggleGroupW(gKey); }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 14px", cursor: "pointer", borderLeft: "4px solid " + hColor, background: isOpen ? "#fafafa" : "#fff", userSelect: "none" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontWeight: 700, fontSize: 13, color: hColor }}>{gKey}</span>
+                    <span style={{ fontSize: 11, color: "#aaa" }}>{list.length} tâche{list.length > 1 ? "s" : ""}</span>
+                    {lateCount > 0 && gKey !== "🔴 En retard" && <span style={{ background: "#FEE2E2", color: "#A32D2D", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 }}>{lateCount} en retard</span>}
+                  </div>
+                  <span style={{ fontSize: 12, color: "#ccc" }}>{isOpen ? "▲" : "▼"}</span>
                 </div>
-                <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-                  {col.items.length === 0
-                    ? <div style={{ fontSize: 12, color: "#ccc", textAlign: "center", padding: "10px 0" }}>—</div>
-                    : col.items.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onToggleEmail={onToggleEmail} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} onOpenEmailDetail={setEmailDetailTask} />; })
-                  }
-                </div>
+                {/* Tâches */}
+                {isOpen && (
+                  <div style={{ padding: "6px 8px", display: "flex", flexDirection: "column", gap: 5 }}>
+                    {list.map(function(t) { return <TaskCard key={t.id} t={t} cfg={PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne} isLate={t.date_echeance && t.date_echeance < today} part={t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null} onToggle={onToggle} onToggleAction={onToggleAction} onToggleEvtTask={onToggleEvtTask} onToggleEmail={onToggleEmail} onOpenFiche={onOpenFiche} setEditTache={setEditTache} setNewPartFromEmail={setNewPartFromEmail} setNewPartForm={setNewPartForm} partenaires={partenaires} onOpenEmailDetail={setEmailDetailTask} />; })}
+                  </div>
+                )}
               </div>
             );
           })}
