@@ -616,6 +616,18 @@ function WeeklyReport(props) {
       }, "🖨 Imprimer / PDF")
     ),
 
+    // DEBUG TEMPORAIRE : affiche les thèmes détectés par tachesEnrichies
+    filterThemeReport !== "Tous" && React.createElement("div", { style: { background: "#fffbe6", border: "1px solid #f59e0b", borderRadius: 8, padding: "10px 14px", marginBottom: 12, fontSize: 12 } },
+      React.createElement("strong", null, "🔍 Débogage filtre «" + filterThemeReport + "» — tâches enrichies :"),
+      React.createElement("div", { style: { marginTop: 6, maxHeight: 120, overflowY: "auto" } },
+        tachesEnrichies.length === 0
+          ? React.createElement("em", null, "⚠️ tachesEnrichies vide (props.taches = " + taches.length + ")")
+          : tachesEnrichies.filter(function(t) { return (t._theme || "Autre") === filterThemeReport; }).length === 0
+            ? React.createElement("span", null, "0 tâches avec thème «" + filterThemeReport + "» — thèmes trouvés : " + JSON.stringify([...new Set(tachesEnrichies.map(function(t){return t._theme||"Autre"}))]))
+            : React.createElement("span", null, tachesEnrichies.filter(function(t){return (t._theme||"Autre")===filterThemeReport;}).length + " tâches trouvées ✓")
+      )
+    ),
+
     // KPIs rapides
     React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 20 } },
       [
