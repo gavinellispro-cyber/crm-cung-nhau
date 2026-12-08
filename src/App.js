@@ -259,7 +259,8 @@ function WeeklyReport(props) {
   }
   // DEBUG — à retirer
   if (filterThemeReport !== "Tous") {
-    console.warn("[WeeklyReport] filtre actif:", filterThemeReport, "| taches enrichies themes:", tachesEnrichies.map(function(t){ return t.titre + "→" + t._theme; }));
+    var debugInfo = "Filtre: " + filterThemeReport + "\nTâches trouvées: " + tachesEnrichies.filter(matchTheme).length + "/" + tachesEnrichies.length + "\n\nThèmes détectés:\n" + tachesEnrichies.slice(0, 15).map(function(t){ return "• " + (t.titre||"?").slice(0,30) + " → " + (t._theme||"null"); }).join("\n");
+    alert(debugInfo);
   }
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
