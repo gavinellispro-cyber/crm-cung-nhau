@@ -312,9 +312,11 @@ function WeeklyReport(props) {
     try { var d = JSON.parse(t.description); return (d && d.commentaires) ? d.commentaires : null; } catch(e) { return null; }
   }
 
-  // Calcul avancement : terminé=100%, commentaire présent=30%, sinon 0%
+  // Calcul avancement : terminé=100%, steps si présents, commentaire=30%, sinon 0%
   function getAvancement(t) {
     if (t.statut === "Termine") return 100;
+    var prog = getStepsProgress(t);
+    if (prog && prog.total > 0) return Math.round(prog.done / prog.total * 100);
     if (getCommentaire(t)) return 30;
     return 0;
   }
@@ -584,6 +586,19 @@ function WeeklyReport(props) {
         ),
         // Commentaire
         comm && React.createElement("div", { style: { fontSize: 12, color: "#555", fontStyle: "italic", padding: "4px 8px", background: "#fafafa", borderLeft: "2px solid #C8102E", borderRadius: 2, marginBottom: 6 } }, comm),
+        // Checklist steps
+        (function() {
+          var steps = meta.steps || [];
+          if (!steps.length) return null;
+          return React.createElement("div", { style: { margin: "4px 0 6px 0", display: "flex", flexDirection: "column", gap: 2 } },
+            steps.map(function(s) {
+              return React.createElement("div", { key: s.id, style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12 } },
+                React.createElement("span", { style: { color: s.done ? "#1D9E75" : "#ccc", fontSize: 13, flexShrink: 0 } }, s.done ? "☑" : "☐"),
+                React.createElement("span", { style: { color: s.done ? "#aaa" : "#555", textDecoration: s.done ? "line-through" : "none" } }, s.text)
+              );
+            })
+          );
+        })(),
         // Méta : partenaire, thème, date
         React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, fontSize: 11, color: "#888", marginTop: 2 } },
           groupMode !== "partenaire" && partNom && React.createElement("span", null, "🏢 " + partNom),
@@ -1027,8 +1042,12 @@ function ProjetsView(props) {
           ? React.createElement("div", { style: { padding: "14px 16px", color: "#bbb", fontSize: 13, fontStyle: "italic" } }, "Aucune tâche en cours")
           : tachesEnCours.map(function(t) {
               var isLate = t.date_echeance && t.date_echeance < today;
-              return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderBottom: "1px solid #f8f8f8", background: isLate ? "#FFF5F5" : "#fff" } },
-                React.createElement("span", { onClick: function() { setEditTache(t); }, style: { fontSize: 13, flex: 1, color: isLate ? "#A32D2D" : "#1a1a1a", cursor: "pointer" } }, (isLate ? "⚠️ " : "") + t.titre),
+              var prog = getStepsProgress(t);
+            return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderBottom: "1px solid #f8f8f8", background: isLate ? "#FFF5F5" : "#fff" } },
+                React.createElement("div", { onClick: function() { setEditTache(t); }, style: { flex: 1, cursor: "pointer" } },
+                  React.createElement("div", { style: { fontSize: 13, color: isLate ? "#A32D2D" : "#1a1a1a" } }, (isLate ? "⚠️ " : "") + t.titre),
+                  prog && React.createElement(StepsBar, { prog: prog })
+                ),
                 t.priorite && React.createElement("span", { style: { fontSize: 11, color: "#888", background: "#f0f0f0", padding: "1px 7px", borderRadius: 8 } }, t.priorite),
                 t.date_echeance && React.createElement("span", { style: { fontSize: 11, color: isLate ? "#A32D2D" : "#aaa" } }, new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })),
                 React.createElement("button", { onClick: function() { setEditTache(t); }, title: "Modifier", style: { background: "none", border: "1px solid #e0e0e0", borderRadius: 6, cursor: "pointer", fontSize: 12, padding: "1px 6px", color: "#555" } }, "✏️"),
@@ -1138,9 +1157,11 @@ function ProjetsView(props) {
             var parsed = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
             var theme = parsed.theme || "";
             var isLate = t.date_echeance && t.date_echeance < today2;
+            var prog2 = getStepsProgress(t);
             return React.createElement("tr", { key: t.id, style: { borderBottom: "1px solid #f5f5f5", background: isLate ? "#FFF8F8" : "#fff" } },
-              React.createElement("td", { style: { padding: "9px 16px", color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280 } },
-                React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3, cursor: "pointer" }, onClick: function() { setEditTache(t); } }, (isLate ? "⚠️ " : "") + t.titre)
+              React.createElement("td", { style: { padding: "9px 16px", color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280, cursor: "pointer" }, onClick: function() { setEditTache(t); } },
+                React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3 } }, (isLate ? "⚠️ " : "") + t.titre),
+                prog2 && React.createElement(StepsBar, { prog: prog2 })
               ),
               React.createElement("td", { style: { padding: "9px 12px" } },
                 theme ? React.createElement("span", { style: { background: "#f0f0f0", fontSize: 11, padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap" } }, theme) : React.createElement("span", { style: { color: "#ddd" } }, "—")
@@ -4790,14 +4811,38 @@ function parseTacheDesc(t) {
 }
 
 function buildTacheMeta(fields) {
-  // fields: { theme, interlocuteur, priorite_code, commentaires, suivi }
+  // fields: { theme, interlocuteur, priorite_code, commentaires, suivi, steps }
   return JSON.stringify({
     theme: fields.theme || null,
     interlocuteur: fields.interlocuteur || null,
     priorite_code: fields.priorite_code || null,
     commentaires: fields.commentaires || null,
     suivi: fields.suivi || null,
+    steps: fields.steps && fields.steps.length > 0 ? fields.steps : null,
   });
+}
+
+// Retourne { done, total } depuis les steps d'une tâche
+function getStepsProgress(t) {
+  var meta = parseTacheDesc(t);
+  var steps = meta.steps || [];
+  if (!steps.length) return null;
+  var done = steps.filter(function(s) { return s.done; }).length;
+  return { done: done, total: steps.length };
+}
+
+// Mini barre de progression steps (inline)
+function StepsBar(props) {
+  var prog = props.prog; // { done, total }
+  if (!prog || !prog.total) return null;
+  var pct = Math.round(prog.done / prog.total * 100);
+  var color = pct === 100 ? "#1D9E75" : pct > 0 ? "#3B82F6" : "#e0e0e0";
+  return React.createElement("span", { style: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: pct === 100 ? "#1D9E75" : "#555" } },
+    React.createElement("span", { style: { display: "inline-block", width: 48, height: 5, background: "#e0e0e0", borderRadius: 3, overflow: "hidden" } },
+      React.createElement("span", { style: { display: "block", width: pct + "%", height: "100%", background: color, borderRadius: 3, transition: "width .3s" } })
+    ),
+    React.createElement("span", null, prog.done + "/" + prog.total)
+  );
 }
 
 function TacheEditModal(props) {
@@ -4824,6 +4869,8 @@ function TacheEditModal(props) {
     commentaires: meta.commentaires || "",
   };
   var fs = useState(initForm); var form = fs[0]; var setForm = fs[1];
+  var stepsS = useState(meta.steps || []); var steps = stepsS[0]; var setSteps = stepsS[1];
+  var newStepS = useState(""); var newStep = newStepS[0]; var setNewStep = newStepS[1];
   var partSearchS = useState(partenaires.find(function(p) { return p.id === initForm.partenaire_id; }) ? (partenaires.find(function(p) { return p.id === initForm.partenaire_id; }).nom) : "");
   var partSearch = partSearchS[0]; var setPartSearch = partSearchS[1];
   var showDropS = useState(false); var showDrop = showDropS[0]; var setShowDrop = showDropS[1];
@@ -4843,6 +4890,7 @@ function TacheEditModal(props) {
       priorite_code: { Urgente:"P1", Haute:"P1", Moyenne:"P2", Basse:"P3" }[form.priorite] || "P2",
       commentaires: form.commentaires,
       suivi: form.suivi,
+      steps: steps,
     });
     var payload = {
       titre: form.titre,
@@ -4931,6 +4979,23 @@ function TacheEditModal(props) {
           <option value="">— Aucun projet —</option>
           {projets.map(function(p) { return <option key={p.id} value={p.id}>{p.nom}{p.statut ? " (" + p.statut + ")" : ""}</option>; })}
         </select>
+      </Field>
+      <Field label={"☑️ Étapes / Checklist" + (steps.length ? " (" + steps.filter(function(s){return s.done;}).length + "/" + steps.length + ")" : "")}>
+        <div style={{ border: "1px solid #e0e0e0", borderRadius: 8, overflow: "hidden", marginBottom: 4 }}>
+          {steps.length === 0 && <div style={{ padding: "8px 12px", fontSize: 12, color: "#bbb", fontStyle: "italic" }}>Aucune étape. Ajoutez-en ci-dessous.</div>}
+          {steps.map(function(s, i) {
+            return React.createElement("div", { key: s.id, style: { display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", borderBottom: i < steps.length - 1 ? "1px solid #f5f5f5" : "none", background: s.done ? "#F6FFF9" : "#fff" } },
+              React.createElement("input", { type: "checkbox", checked: s.done, onChange: function() { setSteps(function(prev) { return prev.map(function(x, j) { return j === i ? Object.assign({}, x, { done: !x.done }) : x; }); }); }, style: { width: 16, height: 16, accentColor: "#1D9E75", cursor: "pointer", flexShrink: 0 } }),
+              React.createElement("span", { style: { flex: 1, fontSize: 13, color: s.done ? "#aaa" : "#1a1a1a", textDecoration: s.done ? "line-through" : "none" } }, s.text),
+              React.createElement("button", { onClick: function() { setSteps(function(prev) { return prev.filter(function(_, j) { return j !== i; }); }); }, title: "Supprimer", style: { background: "none", border: "none", cursor: "pointer", color: "#ddd", fontSize: 15, padding: "0 2px", lineHeight: 1 }, onMouseEnter: function(e) { e.currentTarget.style.color = "#A32D2D"; }, onMouseLeave: function(e) { e.currentTarget.style.color = "#ddd"; } }, "×")
+            );
+          })}
+          <div style={{ display: "flex", gap: 6, padding: "7px 10px", borderTop: steps.length ? "1px solid #f0f0f0" : "none", background: "#fafafa" }}>
+            <input value={newStep} onChange={function(e) { setNewStep(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter" && newStep.trim()) { setSteps(function(prev) { return prev.concat([{ id: Date.now().toString(), text: newStep.trim(), done: false }]); }); setNewStep(""); e.preventDefault(); } }} placeholder="Nouvelle étape… (Entrée pour ajouter)" style={Object.assign({}, inp, { flex: 1, margin: 0, fontSize: 12, padding: "5px 10px" })} />
+            <button onClick={function() { if (!newStep.trim()) return; setSteps(function(prev) { return prev.concat([{ id: Date.now().toString(), text: newStep.trim(), done: false }]); }); setNewStep(""); }} style={{ padding: "5px 12px", borderRadius: 7, border: "1px solid #C8102E", background: "#C8102E", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>+</button>
+          </div>
+        </div>
+        {steps.length > 0 && React.createElement(StepsBar, { prog: { done: steps.filter(function(s){return s.done;}).length, total: steps.length } })}
       </Field>
       <Field label="💬 Commentaire (visible dans le report)">
         <textarea style={Object.assign({}, inp, { resize: "vertical", minHeight: 60, fontFamily: "inherit", borderColor: form.commentaires ? "#C8102E44" : undefined })} value={form.commentaires} onChange={function(e) { set("commentaires", e.target.value); }} placeholder="Avancement, contexte, point clé à partager dans le rapport hebdomadaire…" />
