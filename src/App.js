@@ -1028,9 +1028,10 @@ function ProjetsView(props) {
           : tachesEnCours.map(function(t) {
               var isLate = t.date_echeance && t.date_echeance < today;
               return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderBottom: "1px solid #f8f8f8", background: isLate ? "#FFF5F5" : "#fff" } },
-                React.createElement("span", { style: { fontSize: 13, flex: 1, color: isLate ? "#A32D2D" : "#1a1a1a" } }, (isLate ? "⚠️ " : "") + t.titre),
+                React.createElement("span", { onClick: function() { setEditTache(t); }, style: { fontSize: 13, flex: 1, color: isLate ? "#A32D2D" : "#1a1a1a", cursor: "pointer" } }, (isLate ? "⚠️ " : "") + t.titre),
                 t.priorite && React.createElement("span", { style: { fontSize: 11, color: "#888", background: "#f0f0f0", padding: "1px 7px", borderRadius: 8 } }, t.priorite),
                 t.date_echeance && React.createElement("span", { style: { fontSize: 11, color: isLate ? "#A32D2D" : "#aaa" } }, new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })),
+                React.createElement("button", { onClick: function() { setEditTache(t); }, title: "Modifier", style: { background: "none", border: "1px solid #e0e0e0", borderRadius: 6, cursor: "pointer", fontSize: 12, padding: "1px 6px", color: "#555" } }, "✏️"),
                 React.createElement("button", { onClick: function() { sbUpdate("taches", t.id, { projet_id: null }).then(function() { onTacheUpdated(Object.assign({}, t, { projet_id: null })); }); }, title: "Retirer du projet", style: { background: "none", border: "none", cursor: "pointer", color: "#ccc", fontSize: 14, padding: "0 4px" } }, "×")
               );
             })
@@ -1043,7 +1044,16 @@ function ProjetsView(props) {
             React.createElement("span", { style: { fontSize: 13, flex: 1, textDecoration: "line-through", color: "#888" } }, t.titre)
           );
         })
-      )
+      ),
+      // Modal edit tâche (vue détail projet)
+      editTache && React.createElement(TacheEditModal, {
+        tache: editTache,
+        partenaires: partenaires,
+        projets: projets,
+        onClose: function() { setEditTache(null); },
+        onSave: function(updated) { onTacheUpdated(updated); setEditTache(null); },
+        onToggle: function(t) { onTacheUpdated(t); }
+      })
     );
   }
 
