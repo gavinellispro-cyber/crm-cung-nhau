@@ -236,26 +236,37 @@ function WeeklyReport(props) {
   var mondayStr = monday.toISOString().split("T")[0];
   var sundayStr = sunday.toISOString().split("T")[0];
 
+  // Enrichir toutes les tâches avec les métadonnées parsées (commentaires, theme, etc.)
+  var todayStr = now.toISOString().split("T")[0];
+  var tachesEnrichies = taches.map(function(t) {
+    var meta = {};
+    if (t.description) { try { meta = JSON.parse(t.description); if (typeof meta !== "object" || !meta) meta = {}; } catch(e) { meta = {}; } }
+    return Object.assign({}, t, {
+      _commentaires: meta.commentaires || null,
+      _theme: meta.theme || t._theme || null,
+      _interlocuteur: meta.interlocuteur || null,
+    });
+  });
+
   // Tâches terminées cette semaine (date_completion dans la semaine)
-  var terminesCetteSemaine = taches.filter(function(t) {
+  var terminesCetteSemaine = tachesEnrichies.filter(function(t) {
     if (t.statut !== "Termine" || !t.date_completion) return false;
     var d = t.date_completion.split("T")[0];
     return d >= mondayStr && d <= sundayStr;
   });
 
   // Tâches en cours (non terminées, non en retard)
-  var todayStr = now.toISOString().split("T")[0];
-  var enCours = taches.filter(function(t) {
+  var enCours = tachesEnrichies.filter(function(t) {
     return t.statut !== "Termine" && t.statut !== "Annule" && (!t.date_echeance || t.date_echeance >= todayStr);
   });
 
   // Tâches en retard
-  var enRetard = taches.filter(function(t) {
+  var enRetard = tachesEnrichies.filter(function(t) {
     return t.statut !== "Termine" && t.statut !== "Annule" && t.date_echeance && t.date_echeance < todayStr;
   });
 
   // Nouvelles tâches créées cette semaine
-  var nouvellesCetteSemaine = taches.filter(function(t) {
+  var nouvellesCetteSemaine = tachesEnrichies.filter(function(t) {
     if (!t.created_at) return false;
     var d = t.created_at.split("T")[0];
     return d >= mondayStr && d <= sundayStr;
@@ -276,6 +287,8 @@ function WeeklyReport(props) {
   }
 
   function getCommentaire(t) {
+    // Utilise _commentaires si déjà parsé, sinon parse description
+    if (t._commentaires) return t._commentaires;
     if (!t.description) return null;
     try { var d = JSON.parse(t.description); return (d && d.commentaires) ? d.commentaires : null; } catch(e) { return null; }
   }
@@ -298,7 +311,7 @@ function WeeklyReport(props) {
   }
 
   // Regrouper TOUTES les tâches actives par partenaire
-  var tachesActives = taches.filter(function(t) { return t.statut !== "Annule"; });
+  var tachesActives = tachesEnrichies.filter(function(t) { return t.statut !== "Annule"; });
   var byPartenaire = {};
   tachesActives.forEach(function(t) {
     var key = t.partenaire_id || "__sans__";
@@ -488,12 +501,11 @@ function WeeklyReport(props) {
     });
   }
 
-  // Toutes les tâches actives (non annulées) pour l'affichage groupé
-  var tachesDisplay = taches.filter(function(t) {
+  // Toutes les tâches actives (non annulées) pour l'affichage groupé — utilise tachesEnrichies
+  var tachesDisplay = tachesEnrichies.filter(function(t) {
     if (t.statut === "Annule") return false;
     if (filterThemeReport !== "Tous") {
-      var meta = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
-      var th = meta.theme || t._theme || "Autre";
+      var th = t._theme || "Autre";
       if (th !== filterThemeReport) return false;
     }
     return true;
@@ -505,8 +517,7 @@ function WeeklyReport(props) {
     tachesDisplay.forEach(function(t) {
       var key;
       if (mode === "theme") {
-        var meta = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
-        key = meta.theme || t._theme || "Autre";
+        key = t._theme || "Autre";
       } else if (mode === "partenaire") {
         var p = partenaires.find(function(x) { return x.id === t.partenaire_id; });
         key = p ? p.nom : "⚠️ Sans partenaire";
