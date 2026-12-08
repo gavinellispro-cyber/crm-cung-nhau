@@ -5068,8 +5068,29 @@ function EmailDetailModal(props) {
   function handleSaveNote() {
     if (!email) return;
     setNoteSaving(true);
+    var wasAlreadySuivi = !!email.en_suivi;
     sbUpdate("emails", email.id, { note: noteText, en_suivi: enSuivi })
-      .then(function() { setNoteSaving(false); setNoteOpen(false); })
+      .then(function() {
+        setNoteSaving(false);
+        setNoteOpen(false);
+        // Créer une tâche automatiquement si en_suivi vient d'être activé
+        if (enSuivi && !wasAlreadySuivi) {
+          var sujet = email.sujet || "Email sans sujet";
+          var interlocuteur = email.de || "";
+          var meta = JSON.stringify({ theme: "Partenariats", interlocuteur: interlocuteur, priorite_code: "P2", commentaires: noteText || null, suivi: "Suivi suite à email : " + sujet });
+          sbInsert("taches", {
+            titre: "📌 Suivi : " + sujet.slice(0, 80),
+            description: meta,
+            statut: "En cours",
+            priorite: "Moyenne",
+            assigne_a: "Gavin",
+            assigne_par: "Gavin",
+            partenaire_id: email.partenaire_id || null
+          }).then(function(rows) {
+            if (rows && rows[0]) onCreateTacheSuivi(rows[0]);
+          }).catch(function() {});
+        }
+      })
       .catch(function(err) { setNoteSaving(false); alert("Erreur : " + err.message); });
   }
 
@@ -5119,16 +5140,21 @@ function EmailDetailModal(props) {
     var emailDe = email ? (email.de || "") : (emailTask._interlocuteur || "");
     var payload = {
       titre: suiviTitre,
-      description: JSON.stringify({ interlocuteur: emailDe, suivi: "Suivi suite à email : " + (email ? (email.sujet || "") : emailTask.titre.replace(/^📧 /, "")) }),
-      statut: "A faire",
+      description: JSON.stringify({ interlocuteur: emailDe, priorite_code: "P2", suivi: "Suivi suite à email : " + (email ? (email.sujet || "") : emailTask.titre.replace(/^📧 /, "")) }),
+      statut: "En cours",
       priorite: "Haute",
+      assigne_a: "Gavin",
+      assigne_par: "Gavin",
       date_echeance: suiviDate || null,
       partenaire_id: (part ? part.id : null) || null,
     };
-    onCreateTacheSuivi(payload);
-    setSuiviOpen(false);
-    setSuiviTitre("");
-    setSuiviDate("");
+    sbInsert("taches", payload).then(function(rows) {
+      var newT = rows && rows[0];
+      if (newT) onCreateTacheSuivi(newT);
+      setSuiviOpen(false);
+      setSuiviTitre("");
+      setSuiviDate("");
+    }).catch(function(err) { alert("Erreur : " + err.message); });
   }
 
   var corpsHTML = email ? (email.corps_html || null) : null;
@@ -5710,15 +5736,8 @@ function TachesWidget(props) {
           onToggleEmail={function(id) { onToggleEmail(id); setEmailDetailTask(null); }}
           onOpenFiche={onOpenFiche}
           onPartenaireCreated={onPartenaireCreated}
-          onCreateTacheSuivi={function(payload) {
-            sbInsert("taches", payload)
-              .then(function(rows) {
-                var newT = rows && rows[0];
-                if (newT) onUpdateTache(newT);
-                setEmailDetailTask(null);
-                alert("✅ Tâche de suivi créée !");
-              })
-              .catch(function(err) { alert("Erreur : " + err.message); });
+          onCreateTacheSuivi={function(newT) {
+            if (newT && newT.id) onUpdateTache(newT);
           }}
         />
       )}
