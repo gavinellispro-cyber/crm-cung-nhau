@@ -247,10 +247,11 @@ function WeeklyReport(props) {
       _interlocuteur: meta.interlocuteur || null,
     });
     // DEBUG temporaire — à retirer après vérif
-    if (meta.commentaires) console.log("[WeeklyReport] tache avec commentaire:", t.titre, "→", meta.commentaires, "| description brute:", t.description);
+    if (meta.commentaires) console.warn("[WeeklyReport] tache AVEC commentaire:", t.titre, "→", meta.commentaires);
+    else console.warn("[WeeklyReport] tache SANS commentaire:", t.titre, "| description:", t.description);
     return enriched;
   });
-  console.log("[WeeklyReport] taches reçues:", taches.length, "| avec commentaire:", tachesEnrichies.filter(function(t){ return t._commentaires; }).length);
+  console.warn("[WeeklyReport] TOTAL taches:", taches.length, "| avec commentaire:", tachesEnrichies.filter(function(t){ return t._commentaires; }).length);
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
   var terminesCetteSemaine = tachesEnrichies.filter(function(t) {
