@@ -241,12 +241,16 @@ function WeeklyReport(props) {
   var tachesEnrichies = taches.map(function(t) {
     var meta = {};
     if (t.description) { try { meta = JSON.parse(t.description); if (typeof meta !== "object" || !meta) meta = {}; } catch(e) { meta = {}; } }
-    return Object.assign({}, t, {
+    var enriched = Object.assign({}, t, {
       _commentaires: meta.commentaires || null,
       _theme: meta.theme || t._theme || null,
       _interlocuteur: meta.interlocuteur || null,
     });
+    // DEBUG temporaire — à retirer après vérif
+    if (meta.commentaires) console.log("[WeeklyReport] tache avec commentaire:", t.titre, "→", meta.commentaires, "| description brute:", t.description);
+    return enriched;
   });
+  console.log("[WeeklyReport] taches reçues:", taches.length, "| avec commentaire:", tachesEnrichies.filter(function(t){ return t._commentaires; }).length);
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
   var terminesCetteSemaine = tachesEnrichies.filter(function(t) {
