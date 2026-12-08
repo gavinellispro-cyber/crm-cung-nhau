@@ -587,7 +587,7 @@ function WeeklyReport(props) {
         // Méta : partenaire, thème, date
         React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, fontSize: 11, color: "#888", marginTop: 2 } },
           groupMode !== "partenaire" && partNom && React.createElement("span", null, "🏢 " + partNom),
-          groupMode !== "theme" && theme && React.createElement("span", null, "🏷 " + theme),
+          theme && React.createElement("span", { style: { background: "#f0f0f0", padding: "1px 6px", borderRadius: 8 } }, "🏷 " + theme),
           t.date_echeance && React.createElement("span", { style: { color: isLate ? "#A32D2D" : "#888" } }, "📅 " + formatDate(t.date_echeance))
         )
       ),
