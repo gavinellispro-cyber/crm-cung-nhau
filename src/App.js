@@ -1047,6 +1047,8 @@ function ProjetsView(props) {
   }
 
   // ── VUE LISTE DES PROJETS ──
+  var tachesSansProjetActives = taches.filter(function(t) { return !t.projet_id && t.statut !== "Termine" && t.statut !== "Annule"; });
+  var today2 = new Date().toISOString().split("T")[0];
   return React.createElement("div", { style: { padding: "20px" } },
     // Header
     React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 } },
@@ -1064,7 +1066,7 @@ function ProjetsView(props) {
     ),
     // Grille projets
     projetsFiltres.length === 0
-      ? React.createElement("div", { style: { textAlign: "center", padding: 40, color: "#bbb", fontSize: 14 } }, "Aucun projet. Créez votre premier projet !")
+      ? React.createElement("div", { style: { textAlign: "center", padding: "30px 40px", color: "#bbb", fontSize: 14 } }, "Aucun projet. Créez votre premier projet !")
       : React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 } },
           projetsFiltres.map(function(p) {
             var avc = getAvancementProjet(p.id);
@@ -1104,6 +1106,61 @@ function ProjetsView(props) {
             );
           })
         ),
+    // ── TÂCHES SANS PROJET ──
+    tachesSansProjetActives.length > 0 && React.createElement("div", { style: { marginTop: 24, background: "#fff", border: "1px solid #e8e8e8", borderRadius: 12, overflow: "hidden" } },
+      React.createElement("div", { style: { padding: "12px 16px", fontWeight: 700, fontSize: 14, borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FAFAFA" } },
+        React.createElement("span", null, "📌 Tâches sans projet (" + tachesSansProjetActives.length + ")"),
+        React.createElement("span", { style: { fontSize: 12, color: "#aaa", fontWeight: 400 } }, "Assignez-les à un projet via le modal d'édition")
+      ),
+      React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
+        React.createElement("thead", null,
+          React.createElement("tr", { style: { background: "#F5F5F5" } },
+            React.createElement("th", { style: { padding: "8px 16px", textAlign: "left", fontWeight: 600, color: "#555", fontSize: 12 } }, "Tâche"),
+            React.createElement("th", { style: { padding: "8px 12px", textAlign: "left", fontWeight: 600, color: "#555", fontSize: 12 } }, "Thème"),
+            React.createElement("th", { style: { padding: "8px 12px", textAlign: "left", fontWeight: 600, color: "#555", fontSize: 12 } }, "Assigné à"),
+            React.createElement("th", { style: { padding: "8px 12px", textAlign: "left", fontWeight: 600, color: "#555", fontSize: 12 } }, "Échéance"),
+            React.createElement("th", { style: { padding: "8px 12px", textAlign: "center", fontWeight: 600, color: "#555", fontSize: 12 } }, "→ Projet")
+          )
+        ),
+        React.createElement("tbody", null,
+          tachesSansProjetActives.map(function(t) {
+            var parsed = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
+            var theme = parsed.theme || "";
+            var isLate = t.date_echeance && t.date_echeance < today2;
+            return React.createElement("tr", { key: t.id, style: { borderBottom: "1px solid #f5f5f5", background: isLate ? "#FFF8F8" : "#fff" } },
+              React.createElement("td", { style: { padding: "9px 16px", color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280 } },
+                React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3 } }, (isLate ? "⚠️ " : "") + t.titre)
+              ),
+              React.createElement("td", { style: { padding: "9px 12px" } },
+                theme ? React.createElement("span", { style: { background: "#f0f0f0", fontSize: 11, padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap" } }, theme) : React.createElement("span", { style: { color: "#ddd" } }, "—")
+              ),
+              React.createElement("td", { style: { padding: "9px 12px", fontSize: 12, color: "#666" } }, t.assigne_a || "—"),
+              React.createElement("td", { style: { padding: "9px 12px", fontSize: 12, color: isLate ? "#A32D2D" : "#888", whiteSpace: "nowrap" } },
+                t.date_echeance ? new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "—"
+              ),
+              React.createElement("td", { style: { padding: "9px 12px", textAlign: "center" } },
+                React.createElement("select", {
+                  value: "",
+                  onChange: function(e) {
+                    var pid = e.target.value;
+                    if (!pid) return;
+                    sbUpdate("taches", t.id, { projet_id: pid }).then(function() {
+                      onTacheUpdated(Object.assign({}, t, { projet_id: pid }));
+                    });
+                  },
+                  style: { fontSize: 11, padding: "4px 6px", borderRadius: 6, border: "1px solid #e0e0e0", cursor: "pointer", maxWidth: 160, background: "#fff" }
+                },
+                  React.createElement("option", { value: "" }, "Choisir…"),
+                  projets.filter(function(p) { return p.statut !== "Terminé"; }).map(function(p) {
+                    return React.createElement("option", { key: p.id, value: p.id }, p.nom.length > 30 ? p.nom.slice(0, 30) + "…" : p.nom);
+                  })
+                )
+              )
+            );
+          })
+        )
+      )
+    ),
     // Modal nouveau/edit projet
     (newProjet || editProjet) && React.createElement(ProjetModal, {
       projet: editProjet,
