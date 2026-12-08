@@ -476,8 +476,9 @@ function WeeklyReport(props) {
   var STATUT_COLORS = { "Termine": "#1D9E75", "A faire": "#3B82F6", "Confirme": "#8B5CF6" };
 
   // ── État local pour le mode d'affichage des tâches ──────────────
-  var [groupMode, setGroupMode] = React.useState("statut"); // "statut" | "theme" | "partenaire"
+  var [groupMode, setGroupMode] = React.useState("theme"); // "statut" | "theme" | "partenaire"
   var [expandedGroups, setExpandedGroups] = React.useState({});
+  var [filterThemeReport, setFilterThemeReport] = React.useState("Tous");
 
   function toggleGroup(key) {
     setExpandedGroups(function(prev) {
@@ -488,7 +489,15 @@ function WeeklyReport(props) {
   }
 
   // Toutes les tâches actives (non annulées) pour l'affichage groupé
-  var tachesDisplay = taches.filter(function(t) { return t.statut !== "Annule"; });
+  var tachesDisplay = taches.filter(function(t) {
+    if (t.statut === "Annule") return false;
+    if (filterThemeReport !== "Tous") {
+      var meta = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
+      var th = meta.theme || t._theme || "Autre";
+      if (th !== filterThemeReport) return false;
+    }
+    return true;
+  });
 
   // Construire les groupes selon le mode choisi
   function buildGroups(mode) {
@@ -595,24 +604,44 @@ function WeeklyReport(props) {
       })
     ),
 
-    // Toggle groupement
-    React.createElement("div", { style: { display: "flex", gap: 8, marginBottom: 20, background: "#f5f5f5", borderRadius: 10, padding: 4, width: "fit-content" } },
-      [
-        { key: "statut", label: "Par statut" },
-        { key: "theme", label: "Par thème" },
-        { key: "partenaire", label: "Par partenaire" },
-      ].map(function(opt) {
-        var active = groupMode === opt.key;
-        return React.createElement("button", {
-          key: opt.key,
-          onClick: function() { setGroupMode(opt.key); setExpandedGroups({}); },
-          style: {
-            padding: "7px 16px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 13, fontWeight: active ? 700 : 400,
-            background: active ? "#fff" : "transparent", color: active ? "#C8102E" : "#555",
-            boxShadow: active ? "0 1px 4px rgba(0,0,0,0.1)" : "none", transition: "all .15s"
-          }
-        }, opt.label);
-      })
+    // Barre filtres + toggle
+    React.createElement("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 20 } },
+      // Sélecteur de thème
+      React.createElement("select", {
+        value: filterThemeReport,
+        onChange: function(e) { setFilterThemeReport(e.target.value); },
+        style: { padding: "7px 12px", borderRadius: 20, border: "1px solid #e0e0e0", fontSize: 13, background: filterThemeReport !== "Tous" ? "#C8102E11" : "#fff", color: filterThemeReport !== "Tous" ? "#C8102E" : "#555", fontWeight: filterThemeReport !== "Tous" ? 700 : 400, cursor: "pointer" }
+      },
+        React.createElement("option", { value: "Tous" }, "🏷 Tous les thèmes"),
+        ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"].map(function(th) {
+          return React.createElement("option", { key: th, value: th }, th);
+        })
+      ),
+      filterThemeReport !== "Tous" && React.createElement("button", {
+        onClick: function() { setFilterThemeReport("Tous"); },
+        style: { padding: "6px 12px", borderRadius: 20, border: "1px solid #e0e0e0", background: "#fff", fontSize: 12, color: "#888", cursor: "pointer" }
+      }, "✕ Réinitialiser"),
+      // Séparateur
+      React.createElement("span", { style: { color: "#e0e0e0", fontSize: 18 } }, "|"),
+      // Toggle groupement
+      React.createElement("div", { style: { display: "flex", background: "#f5f5f5", borderRadius: 10, padding: 4, gap: 2 } },
+        [
+          { key: "theme", label: "Par thème" },
+          { key: "partenaire", label: "Par partenaire" },
+          { key: "statut", label: "Par statut" },
+        ].map(function(opt) {
+          var active = groupMode === opt.key;
+          return React.createElement("button", {
+            key: opt.key,
+            onClick: function() { setGroupMode(opt.key); setExpandedGroups({}); },
+            style: {
+              padding: "7px 14px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400,
+              background: active ? "#fff" : "transparent", color: active ? "#C8102E" : "#555",
+              boxShadow: active ? "0 1px 4px rgba(0,0,0,0.1)" : "none", transition: "all .15s"
+            }
+          }, opt.label);
+        })
+      )
     ),
 
     // Groupes de tâches
