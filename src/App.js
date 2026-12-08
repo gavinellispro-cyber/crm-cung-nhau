@@ -241,18 +241,25 @@ function WeeklyReport(props) {
   var tachesEnrichies = taches.map(function(t) {
     var meta = {};
     if (t.description) { try { meta = JSON.parse(t.description); if (typeof meta !== "object" || !meta) meta = {}; } catch(e) { meta = {}; } }
-    var enriched = Object.assign({}, t, {
-      _commentaires: meta.commentaires || null,
-      _theme: meta.theme || t._theme || null,
+    // Si description n'est pas du JSON, c'est du texte libre → on le garde comme commentaire brut
+    var descIsJson = t.description && t.description.trim().startsWith("{");
+    var commentairesBruts = !descIsJson ? (t.description || null) : null;
+    var theme = meta.theme || t._theme || autoDetectTheme(t.titre, t.description) || "Autre";
+    return Object.assign({}, t, {
+      _commentaires: meta.commentaires || commentairesBruts || null,
+      _theme: theme,
       _interlocuteur: meta.interlocuteur || null,
     });
-    return enriched;
   });
 
   // Filtre thème appliqué à toutes les listes (vues React + PDF)
   function matchTheme(t) {
     if (filterThemeReport === "Tous") return true;
     return (t._theme || "Autre") === filterThemeReport;
+  }
+  // DEBUG — à retirer
+  if (filterThemeReport !== "Tous") {
+    console.warn("[WeeklyReport] filtre actif:", filterThemeReport, "| taches enrichies themes:", tachesEnrichies.map(function(t){ return t.titre + "→" + t._theme; }));
   }
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
