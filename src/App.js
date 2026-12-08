@@ -582,7 +582,7 @@ function WeeklyReport(props) {
         React.createElement("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: comm ? 4 : 0 } },
           React.createElement("span", { style: { fontWeight: 600, fontSize: 13, color: "#1a1a1a" } }, t.titre || "Sans titre"),
           isLate && React.createElement("span", { style: { background: "#FEE2E2", color: "#A32D2D", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, "EN RETARD"),
-          t.statut === "Termine" && React.createElement("span", { style: { background: "#D1FAE5", color: "#1D9E75", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, "TERMINÉ")
+          (function() { var s = getTacheStatutAffiche(t); return React.createElement("span", { style: { background: s.bg, color: s.color, fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, s.label.toUpperCase()); })()
         ),
         // Commentaire
         comm && React.createElement("div", { style: { fontSize: 12, color: "#555", fontStyle: "italic", padding: "4px 8px", background: "#fafafa", borderLeft: "2px solid #C8102E", borderRadius: 2, marginBottom: 6 } }, comm),
@@ -1043,11 +1043,13 @@ function ProjetsView(props) {
           : tachesEnCours.map(function(t) {
               var isLate = t.date_echeance && t.date_echeance < today;
               var prog = getStepsProgress(t);
+            var statAff = getTacheStatutAffiche(t);
             return React.createElement("div", { key: t.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderBottom: "1px solid #f8f8f8", background: isLate ? "#FFF5F5" : "#fff" } },
                 React.createElement("div", { onClick: function() { setEditTache(t); }, style: { flex: 1, cursor: "pointer" } },
                   React.createElement("div", { style: { fontSize: 13, color: isLate ? "#A32D2D" : "#1a1a1a" } }, (isLate ? "⚠️ " : "") + t.titre),
                   prog && React.createElement(StepsBar, { prog: prog })
                 ),
+                React.createElement("span", { style: { fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: statAff.bg, color: statAff.color, whiteSpace: "nowrap" } }, statAff.label),
                 t.priorite && React.createElement("span", { style: { fontSize: 11, color: "#888", background: "#f0f0f0", padding: "1px 7px", borderRadius: 8 } }, t.priorite),
                 t.date_echeance && React.createElement("span", { style: { fontSize: 11, color: isLate ? "#A32D2D" : "#aaa" } }, new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })),
                 React.createElement("button", { onClick: function() { setEditTache(t); }, title: "Modifier", style: { background: "none", border: "1px solid #e0e0e0", borderRadius: 6, cursor: "pointer", fontSize: 12, padding: "1px 6px", color: "#555" } }, "✏️"),
@@ -1158,9 +1160,11 @@ function ProjetsView(props) {
             var theme = parsed.theme || "";
             var isLate = t.date_echeance && t.date_echeance < today2;
             var prog2 = getStepsProgress(t);
+            var statAff2 = getTacheStatutAffiche(t);
             return React.createElement("tr", { key: t.id, style: { borderBottom: "1px solid #f5f5f5", background: isLate ? "#FFF8F8" : "#fff" } },
               React.createElement("td", { style: { padding: "9px 16px", color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280, cursor: "pointer" }, onClick: function() { setEditTache(t); } },
                 React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3 } }, (isLate ? "⚠️ " : "") + t.titre),
+                React.createElement("span", { style: { fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: statAff2.bg, color: statAff2.color, display: "inline-block", marginTop: 2 } }, statAff2.label),
                 prog2 && React.createElement(StepsBar, { prog: prog2 })
               ),
               React.createElement("td", { style: { padding: "9px 12px" } },
@@ -1430,6 +1434,7 @@ function Dashboard(props) {
   var valeur = sponsors.filter(function(s) { return s.statut === "Actif"; }).reduce(function(sum, s) { return sum + Number(s.montant_annuel || 0); }, 0);
   var totalPending = (data.taches || []).length + (data.actions || []).length + (data.tachesEvt || []).length;
   var nbRelances = (data.relances || []).length;
+  var nbTachesRetard = (data.taches || []).filter(function(t) { return t.statut !== "Termine" && t.statut !== "Annule" && t.date_echeance && t.date_echeance < todayStr; }).length;
 
   // Prochains événements : à venir + confirmés (les 5 prochains)
   var todayStr = now.toISOString().split("T")[0];
@@ -1446,7 +1451,10 @@ function Dashboard(props) {
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", gap: 4, background: "#2a2a2a", borderRadius: 10, padding: 4, alignSelf: "flex-start" }}>
         <button onClick={function() { setDashView("general"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "general" ? "#C8102E" : "transparent", color: dashView === "general" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "general" ? 600 : 400 }}>📊 Vue générale</button>
-        <button onClick={function() { setDashView("taches"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "taches" ? "#C8102E" : "transparent", color: dashView === "taches" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "taches" ? 600 : 400 }}>📋 Tâches{totalPending > 0 ? " (" + totalPending + ")" : ""}</button>
+        <button onClick={function() { setDashView("taches"); }} style={{ position: "relative", padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "taches" ? "#C8102E" : "transparent", color: dashView === "taches" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "taches" ? 600 : 400 }}>
+          📋 Tâches{totalPending > 0 ? " (" + totalPending + ")" : ""}
+          {nbTachesRetard > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbTachesRetard > 9 ? "9+" : nbTachesRetard}</span>}
+        </button>
         <button onClick={function() { setDashView("relances"); }} style={{ position: "relative", padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "relances" ? "#C8102E" : "transparent", color: dashView === "relances" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "relances" ? 600 : 400 }}>
           🔁 Relances
           {nbRelances > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbRelances > 9 ? "9+" : nbRelances}</span>}
@@ -1455,7 +1463,10 @@ function Dashboard(props) {
           👤 Contacts
           {(data.contactsDetectes || []).length > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#F59E0B", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{(data.contactsDetectes || []).length > 9 ? "9+" : (data.contactsDetectes || []).length}</span>}
         </button>
-        <button onClick={function() { setDashView("projets"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "projets" ? "#C8102E" : "transparent", color: dashView === "projets" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "projets" ? 600 : 400 }}>🗂 Projets{data && data.projets && data.projets.length > 0 ? " (" + data.projets.length + ")" : ""}</button>
+        <button onClick={function() { setDashView("projets"); }} style={{ position: "relative", padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "projets" ? "#C8102E" : "transparent", color: dashView === "projets" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "projets" ? 600 : 400 }}>
+          🗂 Projets{data && data.projets && data.projets.length > 0 ? " (" + data.projets.length + ")" : ""}
+          {nbTachesRetard > 0 && <span style={{ position: "absolute", top: 2, right: 2, background: "#E24B4A", color: "#fff", borderRadius: "50%", width: 16, height: 16, fontSize: 10, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>{nbTachesRetard > 9 ? "9+" : nbTachesRetard}</span>}
+        </button>
         <button onClick={function() { setDashView("report"); }} style={{ padding: "7px 20px", borderRadius: 7, border: "none", background: dashView === "report" ? "#C8102E" : "transparent", color: dashView === "report" ? "#fff" : "rgba(255,255,255,0.6)", cursor: "pointer", fontSize: 14, fontWeight: dashView === "report" ? 600 : 400 }}>📋 Report</button>
       </div>
       <div style={{ display: dashView === "taches" ? "block" : "none" }}>
@@ -4832,6 +4843,18 @@ function getStepsProgress(t) {
 }
 
 // Mini barre de progression steps (inline)
+// Statut visuel calculé automatiquement (sans toucher au champ statut DB)
+// "Terminée" si statut=Termine, "En cours" si commentaire ou steps cochés, sinon "À faire"
+function getTacheStatutAffiche(t) {
+  if (t.statut === "Termine") return { label: "Terminée", color: "#1D9E75", bg: "#D1FAE5" };
+  var meta = parseTacheDesc(t);
+  var hasComment = !!(meta.commentaires && meta.commentaires.trim());
+  var steps = meta.steps || [];
+  var hasDoneStep = steps.some(function(s) { return s.done; });
+  if (hasComment || hasDoneStep) return { label: "En cours", color: "#3B82F6", bg: "#EFF6FF" };
+  return { label: "À faire", color: "#888", bg: "#f5f5f5" };
+}
+
 function StepsBar(props) {
   var prog = props.prog; // { done, total }
   if (!prog || !prog.total) return null;
@@ -4913,8 +4936,20 @@ function TacheEditModal(props) {
   var today = new Date().toISOString().split("T")[0];
   var isLate = form.date_echeance && form.date_echeance < today;
 
+  var statAffModal = getTacheStatutAffiche(Object.assign({}, t, {
+    description: buildTacheMeta({ theme: form.theme, interlocuteur: form.interlocuteur, commentaires: form.commentaires, suivi: form.suivi, steps: steps })
+  }));
+
   return (
     <Modal open={true} onClose={onClose} title={"✏️ Modifier la tâche"}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 12px", borderRadius: 20, background: statAffModal.bg, color: statAffModal.color }}>
+          {statAffModal.label}
+        </span>
+        <span style={{ fontSize: 11, color: "#aaa" }}>
+          {statAffModal.label === "À faire" ? "Ajoutez un commentaire ou cochez une étape pour passer en cours" : statAffModal.label === "En cours" ? "Marquez terminée quand c'est fait ✓" : ""}
+        </span>
+      </div>
       <Field label="Titre *">
         <input style={inp} value={form.titre} onChange={function(e) { set("titre", e.target.value); }} />
       </Field>
