@@ -5171,6 +5171,7 @@ function TachesWidget(props) {
   // ── Groupement alternatif ─────────────────────────────────────
   var groupModeWS = useState("theme"); var groupModeW = groupModeWS[0]; var setGroupModeW = groupModeWS[1];
   var expandedWS = useState({}); var expandedW = expandedWS[0]; var setExpandedW = expandedWS[1];
+  var vueWS = useState("tableau"); var vueW = vueWS[0]; var setVueW = vueWS[1];
   function toggleGroupW(key) { setExpandedW(function(prev) { var n = Object.assign({}, prev); n[key] = !n[key]; return n; }); }
 
   var THEME_COLORS_W = { "Partenariats": "#C8102E", "Programmes": "#1D9E75", "Communication": "#3B82F6", "Coachs": "#F59E0B", "Gouvernance": "#8B5CF6", "Administration": "#6B7280", "Impact social": "#10B981", "Finance et conformité": "#EF4444", "Protection et assurances": "#F97316", "Autre": "#9CA3AF" };
@@ -5243,17 +5244,78 @@ function TachesWidget(props) {
         </select>
         {(filterTheme !== "Tous" || filterPrio !== "Tous") && <button onClick={function() { setFilterTheme("Tous"); setFilterPrio("Tous"); }} style={{ padding: "5px 10px", borderRadius: 20, border: "1px solid #e0e0e0", background: "#fff", fontSize: 12, color: "#888", cursor: "pointer" }}>✕ Reset</button>}
 
-        {/* Toggle vue */}
-        <div style={{ marginLeft: "auto", display: "flex", background: "#f0f0f0", borderRadius: 8, padding: 3, gap: 2 }}>
-          {[{ k: "priorite", label: "Priorité" }, { k: "theme", label: "Thème" }, { k: "partenaire", label: "Partenaire" }].map(function(opt) {
-            var active = groupModeW === opt.k;
-            return <button key={opt.k} onClick={function() { setGroupModeW(opt.k); setExpandedW({}); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400, background: active ? "#fff" : "transparent", color: active ? "#C8102E" : "#666", boxShadow: active ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>{opt.label}</button>;
-          })}
+        {/* Toggle vue tableau / groupes */}
+        <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+          <div style={{ display: "flex", background: "#f0f0f0", borderRadius: 8, padding: 3, gap: 2 }}>
+            <button onClick={function() { setVueW("tableau"); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: vueW === "tableau" ? 700 : 400, background: vueW === "tableau" ? "#fff" : "transparent", color: vueW === "tableau" ? "#C8102E" : "#666", boxShadow: vueW === "tableau" ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>☰ Tableau</button>
+            <button onClick={function() { setVueW("groupes"); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: vueW === "groupes" ? 700 : 400, background: vueW === "groupes" ? "#fff" : "transparent", color: vueW === "groupes" ? "#C8102E" : "#666", boxShadow: vueW === "groupes" ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>⊞ Groupes</button>
+          </div>
+          {vueW === "groupes" && (
+            <div style={{ display: "flex", background: "#f0f0f0", borderRadius: 8, padding: 3, gap: 2 }}>
+              {[{ k: "priorite", label: "Priorité" }, { k: "theme", label: "Thème" }, { k: "partenaire", label: "Partenaire" }].map(function(opt) {
+                var active = groupModeW === opt.k;
+                return <button key={opt.k} onClick={function() { setGroupModeW(opt.k); setExpandedW({}); }} style={{ padding: "5px 12px", borderRadius: 6, border: "none", cursor: "pointer", fontSize: 12, fontWeight: active ? 700 : 400, background: active ? "#fff" : "transparent", color: active ? "#1a1a1a" : "#666", boxShadow: active ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}>{opt.label}</button>;
+              })}
+            </div>
+          )}
         </div>
       </div>
 
       {allItems.length === 0 ? (
         <div style={{ textAlign: "center", padding: "20px", color: "#bbb", fontSize: 13, background: "#f4f4f4", borderRadius: 10 }}>Aucune tâche en cours 🎉</div>
+      ) : vueW === "tableau" ? (
+        <div style={{ background: "#fff", border: "1px solid #e8e8e8", borderRadius: 10, overflow: "hidden" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: "#f8f8f8", borderBottom: "2px solid #e0e0e0" }}>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 24 }}></th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}>Tâche</th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 110 }}>Thème</th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 130 }}>Partenaire</th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 90 }}>Priorité</th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 95 }}>Échéance</th>
+                <th style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: "#555", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, width: 70 }}>Assigné</th>
+                <th style={{ padding: "9px 12px", width: 36 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortItems(allItems).map(function(t) {
+                var isLate = t.date_echeance && t.date_echeance < today;
+                var part = t.partenaire_id ? partenaires.find(function(p) { return p.id === t.partenaire_id; }) : null;
+                var pCfg = PRIORITE_CONFIG[t.priorite] || PRIORITE_CONFIG.Moyenne;
+                var thColor = THEME_COLORS_W[t._theme] || "#888";
+                var rowBg = isLate ? "#FFF5F5" : "#fff";
+                return (
+                  <tr key={t.id} style={{ borderBottom: "1px solid #f0f0f0", background: rowBg, cursor: "pointer" }} onClick={function() { setEditTache(t); }} onMouseEnter={function(e){e.currentTarget.style.background=isLate?"#FEE2E2":"#fafafa";}} onMouseLeave={function(e){e.currentTarget.style.background=rowBg;}}>
+                    <td style={{ padding: "8px 12px" }}>
+                      <input type="checkbox" checked={t.statut === "Termine"} onChange={function(e) { e.stopPropagation(); onToggle(t); }} style={{ cursor: "pointer", accentColor: "#1D9E75" }} onClick={function(e) { e.stopPropagation(); }} />
+                    </td>
+                    <td style={{ padding: "8px 12px", fontWeight: 500, color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280 }}>
+                      <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.titre}</div>
+                      {t._commentaires && <div style={{ fontSize: 11, color: "#888", fontStyle: "italic", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>💬 {t._commentaires}</div>}
+                    </td>
+                    <td style={{ padding: "8px 12px" }}>
+                      {t._theme && <span style={{ background: thColor + "18", color: thColor, fontSize: 11, fontWeight: 600, padding: "2px 7px", borderRadius: 8, whiteSpace: "nowrap" }}>{t._theme}</span>}
+                    </td>
+                    <td style={{ padding: "8px 12px", fontSize: 12, color: "#555", maxWidth: 130 }}>
+                      {part ? <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>{part.nom}</span> : <span style={{ color: "#ccc" }}>—</span>}
+                    </td>
+                    <td style={{ padding: "8px 12px" }}>
+                      <span style={{ background: pCfg.bg, color: pCfg.color, fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 8 }}>{t.priorite}</span>
+                    </td>
+                    <td style={{ padding: "8px 12px", fontSize: 12, color: isLate ? "#A32D2D" : "#555", fontWeight: isLate ? 700 : 400, whiteSpace: "nowrap" }}>
+                      {t.date_echeance ? (isLate ? "⚠️ " : "") + new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : <span style={{ color: "#ccc" }}>—</span>}
+                    </td>
+                    <td style={{ padding: "8px 12px", fontSize: 12, color: "#888" }}>{t.assigne_a || <span style={{ color: "#ccc" }}>—</span>}</td>
+                    <td style={{ padding: "8px 12px" }}>
+                      <button onClick={function(e) { e.stopPropagation(); setEditTache(t); }} style={{ background: "none", border: "none", cursor: "pointer", color: "#bbb", fontSize: 15, padding: 2 }} title="Modifier">✏️</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {groupOrderW.map(function(gKey) {
