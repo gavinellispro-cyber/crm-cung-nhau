@@ -473,8 +473,100 @@ function WeeklyReport(props) {
     "Protection et assurances": "#F97316", "Autre": "#9CA3AF"
   };
 
+  var STATUT_COLORS = { "Termine": "#1D9E75", "A faire": "#3B82F6", "Confirme": "#8B5CF6" };
+
+  // ── État local pour le mode d'affichage des tâches ──────────────
+  var [groupMode, setGroupMode] = React.useState("statut"); // "statut" | "theme" | "partenaire"
+  var [expandedGroups, setExpandedGroups] = React.useState({});
+
+  function toggleGroup(key) {
+    setExpandedGroups(function(prev) {
+      var next = Object.assign({}, prev);
+      next[key] = !next[key];
+      return next;
+    });
+  }
+
+  // Toutes les tâches actives (non annulées) pour l'affichage groupé
+  var tachesDisplay = taches.filter(function(t) { return t.statut !== "Annule"; });
+
+  // Construire les groupes selon le mode choisi
+  function buildGroups(mode) {
+    var groups = {};
+    tachesDisplay.forEach(function(t) {
+      var key;
+      if (mode === "theme") {
+        var meta = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
+        key = meta.theme || t._theme || "Autre";
+      } else if (mode === "partenaire") {
+        var p = partenaires.find(function(x) { return x.id === t.partenaire_id; });
+        key = p ? p.nom : "⚠️ Sans partenaire";
+      } else { // statut
+        if (t.date_echeance && t.date_echeance < todayStr && t.statut !== "Termine") key = "🔴 En retard";
+        else if (t.statut === "Termine") key = "✅ Terminées";
+        else key = "🔵 En cours";
+      }
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(t);
+    });
+    return groups;
+  }
+
+  var groups = buildGroups(groupMode);
+  // Ordre des groupes
+  var groupOrder;
+  if (groupMode === "statut") {
+    groupOrder = ["🔴 En retard", "🔵 En cours", "✅ Terminées"].filter(function(k) { return groups[k]; });
+  } else if (groupMode === "theme") {
+    var THEMES_ORDER = ["Partenariats","Programmes","Communication","Coachs","Gouvernance","Administration","Impact social","Finance et conformité","Protection et assurances","Autre"];
+    groupOrder = THEMES_ORDER.filter(function(th) { return groups[th]; });
+    Object.keys(groups).forEach(function(k) { if (groupOrder.indexOf(k) === -1) groupOrder.push(k); });
+  } else {
+    groupOrder = Object.keys(groups).filter(function(k) { return k !== "⚠️ Sans partenaire"; })
+      .sort(function(a, b) { return groups[b].length - groups[a].length; });
+    if (groups["⚠️ Sans partenaire"]) groupOrder.push("⚠️ Sans partenaire");
+  }
+
+  function tacheRowUI(t) {
+    var comm = getCommentaire(t);
+    var avc = getAvancement(t);
+    var avcColor = avc === 100 ? "#1D9E75" : avc > 0 ? "#F59E0B" : "#e0e0e0";
+    var isLate = t.date_echeance && t.date_echeance < todayStr && t.statut !== "Termine";
+    var partNom = (function() { var p = partenaires.find(function(x) { return x.id === t.partenaire_id; }); return p ? p.nom : null; })();
+    var meta = (function() { try { return JSON.parse(t.description || "{}"); } catch(e) { return {}; } })();
+    var theme = meta.theme || t._theme || null;
+    return React.createElement("div", { key: t.id, style: { borderBottom: "1px solid #f0f0f0", padding: "12px 0", display: "flex", gap: 12, alignItems: "flex-start" } },
+      // Barre de progression verticale
+      React.createElement("div", { style: { width: 4, borderRadius: 4, background: avcColor, alignSelf: "stretch", flexShrink: 0, minHeight: 36 } }),
+      React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+        // Titre + badges
+        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: comm ? 4 : 0 } },
+          React.createElement("span", { style: { fontWeight: 600, fontSize: 13, color: "#1a1a1a" } }, t.titre || "Sans titre"),
+          isLate && React.createElement("span", { style: { background: "#FEE2E2", color: "#A32D2D", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, "EN RETARD"),
+          t.statut === "Termine" && React.createElement("span", { style: { background: "#D1FAE5", color: "#1D9E75", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, "TERMINÉ")
+        ),
+        // Commentaire
+        comm && React.createElement("div", { style: { fontSize: 12, color: "#555", fontStyle: "italic", padding: "4px 8px", background: "#fafafa", borderLeft: "2px solid #C8102E", borderRadius: 2, marginBottom: 6 } }, comm),
+        // Méta : partenaire, thème, date
+        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, fontSize: 11, color: "#888", marginTop: 2 } },
+          groupMode !== "partenaire" && partNom && React.createElement("span", null, "🏢 " + partNom),
+          groupMode !== "theme" && theme && React.createElement("span", null, "🏷 " + theme),
+          t.date_echeance && React.createElement("span", { style: { color: isLate ? "#A32D2D" : "#888" } }, "📅 " + formatDate(t.date_echeance))
+        )
+      ),
+      // Avancement
+      React.createElement("div", { style: { flexShrink: 0, textAlign: "center", width: 50 } },
+        React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: avcColor } }, avc + "%"),
+        React.createElement("div", { style: { background: "#e8e8e8", borderRadius: 4, height: 4, marginTop: 3 } },
+          React.createElement("div", { style: { background: avcColor, borderRadius: 4, height: 4, width: avc + "%", transition: "width .3s" } })
+        )
+      )
+    );
+  }
+
   return React.createElement("div", { style: { padding: "24px 20px" } },
-    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 } },
+    // Header
+    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 } },
       React.createElement("div", null,
         React.createElement("h2", { style: { margin: 0, fontSize: 20, fontWeight: 700, color: "#1a1a1a" } }, "📋 Report hebdomadaire"),
         React.createElement("div", { style: { fontSize: 13, color: "#888", marginTop: 4 } },
@@ -484,25 +576,86 @@ function WeeklyReport(props) {
       React.createElement("button", {
         onClick: printReport,
         style: { padding: "10px 20px", background: "#C8102E", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14, fontWeight: 600 }
-      }, "🖨 Générer le PDF / Imprimer")
+      }, "🖨 Imprimer / PDF")
     ),
+
     // KPIs rapides
-    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 28 } },
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 20 } },
       [
-        { label: "Terminées cette semaine", val: terminesCetteSemaine.length, color: "#1D9E75" },
-        { label: "En retard", val: enRetard.length, color: "#A32D2D" },
-        { label: "En cours", val: enCours.length, color: "#3B82F6" },
-        { label: "Nouvelles cette semaine", val: nouvellesCetteSemaine.length, color: "#F59E0B" },
+        { label: "Terminées", val: terminesCetteSemaine.length, color: "#1D9E75", sub: "cette semaine" },
+        { label: "En retard", val: enRetard.length, color: "#A32D2D", sub: "total" },
+        { label: "En cours", val: enCours.length, color: "#3B82F6", sub: "total" },
+        { label: "Nouvelles", val: nouvellesCetteSemaine.length, color: "#F59E0B", sub: "cette semaine" },
       ].map(function(k) {
-        return React.createElement("div", { key: k.label, style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px 18px" } },
-          React.createElement("div", { style: { fontSize: 11, color: "#888", textTransform: "uppercase", letterSpacing: 1 } }, k.label),
-          React.createElement("div", { style: { fontSize: 32, fontWeight: 700, color: k.color, lineHeight: 1.2, marginTop: 4 } }, k.val)
+        return React.createElement("div", { key: k.label, style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "14px 16px" } },
+          React.createElement("div", { style: { fontSize: 10, color: "#888", textTransform: "uppercase", letterSpacing: 1 } }, k.label),
+          React.createElement("div", { style: { fontSize: 28, fontWeight: 700, color: k.color, lineHeight: 1.2 } }, k.val),
+          React.createElement("div", { style: { fontSize: 10, color: "#bbb" } }, k.sub)
         );
       })
     ),
-    // Avancement par thème
-    Object.keys(byTheme).length > 0 && React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px 18px" } },
-      React.createElement("div", { style: { fontSize: 13, fontWeight: 700, marginBottom: 14, color: "#1a1a1a" } }, "Avancement par thème"),
+
+    // Toggle groupement
+    React.createElement("div", { style: { display: "flex", gap: 8, marginBottom: 20, background: "#f5f5f5", borderRadius: 10, padding: 4, width: "fit-content" } },
+      [
+        { key: "statut", label: "Par statut" },
+        { key: "theme", label: "Par thème" },
+        { key: "partenaire", label: "Par partenaire" },
+      ].map(function(opt) {
+        var active = groupMode === opt.key;
+        return React.createElement("button", {
+          key: opt.key,
+          onClick: function() { setGroupMode(opt.key); setExpandedGroups({}); },
+          style: {
+            padding: "7px 16px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 13, fontWeight: active ? 700 : 400,
+            background: active ? "#fff" : "transparent", color: active ? "#C8102E" : "#555",
+            boxShadow: active ? "0 1px 4px rgba(0,0,0,0.1)" : "none", transition: "all .15s"
+          }
+        }, opt.label);
+      })
+    ),
+
+    // Groupes de tâches
+    React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+      groupOrder.map(function(gKey) {
+        var list = groups[gKey] || [];
+        var isOpen = expandedGroups[gKey] !== false; // ouvert par défaut
+        var doneCount = list.filter(function(t) { return t.statut === "Termine"; }).length;
+        var lateCount = list.filter(function(t) { return t.date_echeance && t.date_echeance < todayStr && t.statut !== "Termine"; }).length;
+        var themeColor = groupMode === "theme" ? (THEME_COLORS[gKey] || "#888") : null;
+        var headerColor = gKey.startsWith("🔴") ? "#A32D2D" : gKey.startsWith("✅") ? "#1D9E75" : gKey.startsWith("🔵") ? "#3B82F6" : themeColor || "#1a1a1a";
+        var pct = list.length > 0 ? Math.round(doneCount / list.length * 100) : 0;
+        return React.createElement("div", { key: gKey, style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, overflow: "hidden" } },
+          // Header du groupe (cliquable pour plier/déplier)
+          React.createElement("div", {
+            onClick: function() { toggleGroup(gKey); },
+            style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", cursor: "pointer", borderLeft: "4px solid " + headerColor, background: isOpen ? "#fafafa" : "#fff" }
+          },
+            React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
+              React.createElement("span", { style: { fontSize: 14, fontWeight: 700, color: headerColor } }, gKey),
+              React.createElement("span", { style: { fontSize: 12, color: "#888" } }, list.length + " tâche" + (list.length > 1 ? "s" : "")),
+              lateCount > 0 && React.createElement("span", { style: { background: "#FEE2E2", color: "#A32D2D", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, lateCount + " en retard"),
+              doneCount > 0 && React.createElement("span", { style: { background: "#D1FAE5", color: "#1D9E75", fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10 } }, doneCount + " terminée" + (doneCount > 1 ? "s" : ""))
+            ),
+            React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
+              React.createElement("div", { style: { width: 80, background: "#e0e0e0", borderRadius: 4, height: 6 } },
+                React.createElement("div", { style: { background: headerColor, borderRadius: 4, height: 6, width: pct + "%", opacity: 0.8 } })
+              ),
+              React.createElement("span", { style: { fontSize: 11, color: "#888", width: 32, textAlign: "right" } }, pct + "%"),
+              React.createElement("span", { style: { color: "#bbb", fontSize: 14 } }, isOpen ? "▲" : "▼")
+            )
+          ),
+          // Liste des tâches (pliable)
+          isOpen && React.createElement("div", { style: { padding: "0 16px 8px" } },
+            list.map(function(t) { return tacheRowUI(t); })
+          )
+        );
+      })
+    ),
+
+    // Avancement par thème (barres)
+    Object.keys(byTheme).length > 0 && React.createElement("div", { style: { background: "#fff", border: "1px solid #e0e0e0", borderRadius: 12, padding: "16px 18px", marginTop: 20 } },
+      React.createElement("div", { style: { fontSize: 13, fontWeight: 700, marginBottom: 14, color: "#1a1a1a" } }, "📊 Avancement par thème"),
       React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
         Object.keys(byTheme).map(function(th) {
           var d = byTheme[th];
