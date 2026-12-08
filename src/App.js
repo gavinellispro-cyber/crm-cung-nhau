@@ -930,6 +930,7 @@ function ProjetsView(props) {
   var newProjetS = useState(false); var newProjet = newProjetS[0]; var setNewProjet = newProjetS[1];
   var openProjetS = useState(null); var openProjet = openProjetS[0]; var setOpenProjet = openProjetS[1];
   var filterStatutS = useState("En cours"); var filterStatut = filterStatutS[0]; var setFilterStatut = filterStatutS[1];
+  var editTacheS = useState(null); var editTache = editTacheS[0]; var setEditTache = editTacheS[1];
 
   var STATUTS = ["En cours", "En pause", "Terminé", "Tous"];
   var STATUT_COLORS = { "En cours": "#3B82F6", "En pause": "#F59E0B", "Terminé": "#1D9E75", "Archivé": "#9CA3AF" };
@@ -1129,7 +1130,7 @@ function ProjetsView(props) {
             var isLate = t.date_echeance && t.date_echeance < today2;
             return React.createElement("tr", { key: t.id, style: { borderBottom: "1px solid #f5f5f5", background: isLate ? "#FFF8F8" : "#fff" } },
               React.createElement("td", { style: { padding: "9px 16px", color: isLate ? "#A32D2D" : "#1a1a1a", maxWidth: 280 } },
-                React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3 } }, (isLate ? "⚠️ " : "") + t.titre)
+                React.createElement("div", { style: { fontWeight: 500, lineHeight: 1.3, cursor: "pointer" }, onClick: function() { setEditTache(t); } }, (isLate ? "⚠️ " : "") + t.titre)
               ),
               React.createElement("td", { style: { padding: "9px 12px" } },
                 theme ? React.createElement("span", { style: { background: "#f0f0f0", fontSize: 11, padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap" } }, theme) : React.createElement("span", { style: { color: "#ddd" } }, "—")
@@ -1139,6 +1140,7 @@ function ProjetsView(props) {
                 t.date_echeance ? new Date(t.date_echeance).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "—"
               ),
               React.createElement("td", { style: { padding: "9px 12px", textAlign: "center" } },
+                React.createElement("button", { onClick: function() { setEditTache(t); }, title: "Modifier la tâche", style: { background: "none", border: "1px solid #e0e0e0", borderRadius: 6, cursor: "pointer", fontSize: 13, padding: "2px 7px", color: "#555", marginRight: 6 } }, "✏️"),
                 React.createElement("select", {
                   value: "",
                   onChange: function(e) {
@@ -1161,6 +1163,15 @@ function ProjetsView(props) {
         )
       )
     ),
+    // Modal edit tâche sans projet
+    editTache && React.createElement(TacheEditModal, {
+      tache: editTache,
+      partenaires: partenaires,
+      projets: projets,
+      onClose: function() { setEditTache(null); },
+      onSave: function(updated) { onTacheUpdated(updated); setEditTache(null); },
+      onToggle: function(t) { onTacheUpdated(t); }
+    }),
     // Modal nouveau/edit projet
     (newProjet || editProjet) && React.createElement(ProjetModal, {
       projet: editProjet,
