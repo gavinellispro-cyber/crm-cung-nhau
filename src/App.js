@@ -246,15 +246,18 @@ function WeeklyReport(props) {
       _theme: meta.theme || t._theme || null,
       _interlocuteur: meta.interlocuteur || null,
     });
-    // DEBUG temporaire — à retirer après vérif
-    if (meta.commentaires) console.warn("[WeeklyReport] tache AVEC commentaire:", t.titre, "→", meta.commentaires);
-    else console.warn("[WeeklyReport] tache SANS commentaire:", t.titre, "| description:", t.description);
     return enriched;
   });
-  console.warn("[WeeklyReport] TOTAL taches:", taches.length, "| avec commentaire:", tachesEnrichies.filter(function(t){ return t._commentaires; }).length);
+
+  // Filtre thème appliqué à toutes les listes (vues React + PDF)
+  function matchTheme(t) {
+    if (filterThemeReport === "Tous") return true;
+    return (t._theme || "Autre") === filterThemeReport;
+  }
 
   // Tâches terminées cette semaine (date_completion dans la semaine)
   var terminesCetteSemaine = tachesEnrichies.filter(function(t) {
+    if (!matchTheme(t)) return false;
     if (t.statut !== "Termine" || !t.date_completion) return false;
     var d = t.date_completion.split("T")[0];
     return d >= mondayStr && d <= sundayStr;
@@ -262,16 +265,19 @@ function WeeklyReport(props) {
 
   // Tâches en cours (non terminées, non en retard)
   var enCours = tachesEnrichies.filter(function(t) {
+    if (!matchTheme(t)) return false;
     return t.statut !== "Termine" && t.statut !== "Annule" && (!t.date_echeance || t.date_echeance >= todayStr);
   });
 
   // Tâches en retard
   var enRetard = tachesEnrichies.filter(function(t) {
+    if (!matchTheme(t)) return false;
     return t.statut !== "Termine" && t.statut !== "Annule" && t.date_echeance && t.date_echeance < todayStr;
   });
 
   // Nouvelles tâches créées cette semaine
   var nouvellesCetteSemaine = tachesEnrichies.filter(function(t) {
+    if (!matchTheme(t)) return false;
     if (!t.created_at) return false;
     var d = t.created_at.split("T")[0];
     return d >= mondayStr && d <= sundayStr;
@@ -315,8 +321,8 @@ function WeeklyReport(props) {
     return (s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   }
 
-  // Regrouper TOUTES les tâches actives par partenaire
-  var tachesActives = tachesEnrichies.filter(function(t) { return t.statut !== "Annule"; });
+  // Regrouper TOUTES les tâches actives par partenaire (respecte le filtre thème)
+  var tachesActives = tachesEnrichies.filter(function(t) { return t.statut !== "Annule" && matchTheme(t); });
   var byPartenaire = {};
   tachesActives.forEach(function(t) {
     var key = t.partenaire_id || "__sans__";
@@ -379,7 +385,8 @@ function WeeklyReport(props) {
     var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report RCN – ' + semaine + '</title><style>' + css + '</style></head><body>';
     html += '<button onclick="window.print()" style="float:right;padding:8px 18px;background:#C8102E;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">🖨 Imprimer</button>';
     html += '<h1>📋 Report hebdomadaire – Rugby Cung Nhau</h1>';
-    html += '<div class="subtitle">' + semaine + ' · Généré le ' + now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }) + '</div>';
+    var subtitleTheme = filterThemeReport !== "Tous" ? ' · <strong style="color:#C8102E">Thème : ' + escHtml(filterThemeReport) + '</strong>' : '';
+    html += '<div class="subtitle">' + semaine + subtitleTheme + ' · Généré le ' + now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }) + '</div>';
 
     // ── KPI résumé
     html += '<h2>📊 Résumé de la semaine</h2>';
